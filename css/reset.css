@@ -1,0 +1,77 @@
+/* ==========================================================================
+   RESET & DESIGN TOKENS — SCROLLTELLING HQ CINEMATOGRÁFICO
+   ========================================================================== */
+
+:root {
+  /* Tema Global */
+  --bg-void: #0A0B0E;
+  --panel-border-color: #030406;
+  --panel-inner-rim: rgba(255, 255, 255, 0.08);
+  --panel-border-width: 7px;
+
+  /* Sombras projetadas duras de HQ */
+  --hq-shadow-main:
+    14px 16px 0px #000000,
+    0 24px 60px rgba(0, 0, 0, 0.88);
+  --hq-shadow-sub:
+    18px 20px 0px #000000,
+    -6px -6px 0px rgba(3, 4, 6, 0.92),
+    0 32px 72px rgba(0, 0, 0, 0.95);
+
+  /* Paleta Editorial (Legendas/Indicadores discretos) */
+  --ink-light: #EAE6DF;
+  --ink-muted: #8E94A0;
+  --accent-dawn: #7DD3FC;
+  --accent-fury: #FF5514;
+  --accent-void: #D4A373;
+
+  /* Tipografia Editorial */
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-ui: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background-color: var(--bg-void);
+  color: var(--ink-light);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  scrollbar-width: thin;
+  scrollbar-color: #242833 var(--bg-void);
+}
+
+body {
+  background-color: var(--bg-void);
+  min-height: 100vh;
+  overflow-x: clip;
+  position: relative;
+}
+
+img,
+canvas {
+  display: block;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Textura sutil de papel/grão cinematográfico fora dos quadros */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999;
+  opacity: 0.035;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.5) 0.5px, transparent 0.5px);
+  background-size: 3px 3px;
+}
