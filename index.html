@@ -17,7 +17,10 @@
   <link rel="stylesheet" href="css/cinema.css" />
 </head>
 <body>
-  <!-- Trilha invisível de scroll que dirige os 3 atos, transições WebGL e o clímax -->
+  <!-- Cortina inicial de pré-aquecimento dos .riv (remove watermark antes de revelar) -->
+  <div id="cinema-curtain" class="cinema-curtain" aria-hidden="true"></div>
+
+  <!-- Trilha longa de scroll (3200vh) para pacing cinematográfico -->
   <div id="scroll-track" aria-hidden="true"></div>
 
   <!-- Palco Cinemascope fixo 100vw × 100vh -->
@@ -26,19 +29,19 @@
          ATO I: INOCÊNCIA (Shot-1 + Impact Panel Shot-2)
          ================================================================== -->
     <section class="scene scene--act1 is-active" id="scene-act1" aria-label="Ato I: Inocência">
-      <!-- Grupo que recebe o Focus Pull (blur 15px + brightness 0.3) no impacto -->
       <div class="act-focus-target" id="act1-focus-target">
-        <div class="scene__bg-wrap" data-parallax-depth="1.0">
+        <div class="scene__bg-wrap">
           <img
             class="scene__bg shot1-bg"
+            data-bg-parallax="1.0"
             src="assets/images/background/shot-1.png"
             alt="Horizonte ao amanhecer"
             loading="eager"
           />
         </div>
 
-        <!-- Character Rive centralizado (sujeito ao parallax da câmera) -->
-        <div class="scene__char-wrap" data-parallax-depth="0.45">
+        <!-- Character Rive centralizado, ancorado na base -->
+        <div class="scene__char-wrap shot1-char-wrap" data-edge-parallax="bottom" data-parallax-depth="0.45">
           <div
             class="rive-stage shot1-character"
             data-rive-src="assets/rivs/character/shot-1.riv"
@@ -55,7 +58,7 @@
         <canvas id="canvas-dust" class="ground-dust-canvas" aria-hidden="true"></canvas>
 
         <!-- Apenas UMA shot-2.png nítida (ZERO blur) caindo pelo lado direito -->
-        <div class="shot1-dandelion-wrap" data-parallax-depth="1.3">
+        <div class="shot1-dandelion-wrap" id="shot1-dandelion-wrap">
           <div class="shot1-dandelion" id="shot1-dandelion">
             <img src="assets/images/overlay/shot-2.png" alt="" aria-hidden="true" />
           </div>
@@ -114,17 +117,18 @@
     <section class="scene scene--act2" id="scene-act2" aria-label="Ato II: Fúria e Revolta">
       <div class="act-focus-target" id="act2-focus-target">
         <!-- Z:1 BG Overscan -->
-        <div class="scene__bg-wrap" data-parallax-depth="1.0">
+        <div class="scene__bg-wrap">
           <img
             class="scene__bg shot3-bg"
+            data-bg-parallax="1.0"
             src="assets/images/background/shot-3.png"
             alt="Colinas sob crepúsculo em chamas"
             loading="eager"
           />
         </div>
 
-        <!-- Z:2 Trigo Fundo PNG (shot-3(2).png atrás do character ao vento) -->
-        <div class="wheat-wind-layer wheat-wind-layer--back" data-parallax-depth="0.5" aria-hidden="true">
+        <!-- Z:2 Trigo Fundo PNG (shot-3(2).png horizontal: caule esquerda -> espiga direita) -->
+        <div class="wheat-wind-layer wheat-wind-layer--back" id="wheat-layer-back" aria-hidden="true">
           <div class="wheat-drift-group wheat-drift-group--b1" data-wind-duration="4.6" data-wind-delay="0">
             <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
             <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
@@ -135,8 +139,8 @@
           </div>
         </div>
 
-        <!-- Z:3 Character (shot-3.riv apenas uma vez) -->
-        <div class="scene__char-wrap shot3-character-wrap" data-parallax-depth="0.65">
+        <!-- Z:3 Character (shot-3.riv apenas uma vez, com folga superior contra corte) -->
+        <div class="scene__char-wrap shot3-character-wrap" data-edge-parallax="bottom" data-parallax-depth="0.55">
           <div
             class="rive-stage shot3-character"
             data-rive-src="assets/rivs/character/shot-3.riv"
@@ -149,8 +153,8 @@
           </div>
         </div>
 
-        <!-- Z:4 Trigo Overlay Rive (apenas um, na frente cobrindo metade do corpo do character) -->
-        <div class="scene__char-wrap shot3-overlay-wrap" data-parallax-depth="0.95">
+        <!-- Z:4 Trigo Overlay Rive (apenas um, na frente cobrindo metade do corpo) -->
+        <div class="scene__char-wrap shot3-overlay-wrap" data-edge-parallax="bottom" data-parallax-depth="0.85">
           <div
             class="rive-stage shot3-overlay-rive"
             data-rive-src="assets/rivs/overlay/shot-3.riv"
@@ -163,8 +167,8 @@
           </div>
         </div>
 
-        <!-- Z:5 Trigo Frente PNG (shot-3(2).png acima do character ao vento) -->
-        <div class="wheat-wind-layer wheat-wind-layer--front" data-parallax-depth="1.35" aria-hidden="true">
+        <!-- Z:5 Trigo Frente PNG (shot-3(2).png horizontal acima do character) -->
+        <div class="wheat-wind-layer wheat-wind-layer--front" id="wheat-layer-front" aria-hidden="true">
           <div class="wheat-drift-group wheat-drift-group--f1" data-wind-duration="3.8" data-wind-delay="-0.8">
             <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
             <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
@@ -211,21 +215,21 @@
     </section>
 
     <!-- ==================================================================
-         ATO III: O VAZIO (Shot-5 — Rack Focus Bilateral + Macro Trunk)
+         ATO III: O VAZIO (Shot-5 — Rack Focus Bilateral + Macro Trunk 1/3 -> 5/6)
          ================================================================== -->
     <section class="scene scene--act3" id="scene-act3" aria-label="Ato III: O Vazio">
-      <!-- Grupo atrás do tronco: inicia em blur(20px) e vai até blur(0px) -->
       <div class="act3-backdrop-group" id="act3-backdrop-group">
-        <div class="scene__bg-wrap" data-parallax-depth="0.9">
+        <div class="scene__bg-wrap">
           <img
             class="scene__bg shot5-bg"
+            data-bg-parallax="0.9"
             src="assets/images/background/shot-5.png"
             alt="Sol poente sobre o mar"
             loading="eager"
           />
         </div>
 
-        <div class="scene__char-wrap shot5-character-wrap" data-parallax-depth="0.45">
+        <div class="scene__char-wrap shot5-character-wrap" data-edge-parallax="bottom" data-parallax-depth="0.45">
           <div
             class="rive-stage shot5-character"
             data-rive-src="assets/rivs/character/shot-5.riv"
@@ -238,7 +242,7 @@
           </div>
         </div>
 
-        <div class="scene__char-wrap shot5-overlay-wrap" data-parallax-depth="0.75">
+        <div class="scene__char-wrap shot5-overlay-wrap" data-edge-parallax="bottom" data-parallax-depth="0.75">
           <div
             class="rive-stage shot5-overlay-rive"
             data-rive-src="assets/rivs/overlay/shot-5.riv"
@@ -251,7 +255,7 @@
           </div>
         </div>
 
-        <!-- Folhas estáticas varrendo da direita para a esquerda -->
+        <!-- Folhas estáticas varrendo da direita para a esquerda (ativas só após transição) -->
         <div class="act3-leaves" id="act3-leaves" aria-hidden="true">
           <div class="leaf-group leaf-group--cluster3" data-wind-duration="6.8" data-wind-delay="0">
             <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
@@ -275,8 +279,8 @@
         </div>
       </div>
 
-      <!-- Macro Foreground: Tronco (0 transparência, inicia 0px blur -> adquire blur no Rack Focus bilateral) -->
-      <div class="act3-trunk-layer" data-parallax-depth="1.25">
+      <!-- Macro Foreground: Tronco 1/3 -> 5/6 (0 transparência, blur inverso) -->
+      <div class="act3-trunk-layer">
         <img
           class="act3-macro-trunk"
           id="act3-macro-trunk"
@@ -288,17 +292,18 @@
     </section>
 
     <!-- ==================================================================
-         CLÍMAX: REDENÇÃO (Shot-6 — Fundo 100% Branco, Sem Rabiscos de Vento)
+         CLÍMAX: REDENÇÃO (Shot-6 — Fundo 100% Branco, Bordas Travadas)
          ================================================================== -->
     <section class="scene scene--act4" id="scene-act4" aria-label="Clímax: Redenção">
-      <div class="scene__char-wrap shot6-character-wrap" data-parallax-depth="0.4">
+      <div class="scene__char-wrap shot6-character-wrap" data-edge-parallax="bottom-right" data-parallax-depth="0.4">
         <div
           class="rive-stage shot6-character"
           data-rive-src="assets/rivs/character/shot-6.riv"
           data-rive-artboard="Shot6"
           data-rive-sm="WindStateMachine"
           data-rive-anim="WindLoop"
-          data-rive-fit="contain"
+          data-rive-fit="cover"
+          data-rive-align="bottomRight"
         >
           <canvas aria-label="Personagem de cabeça baixa em silêncio"></canvas>
         </div>
@@ -308,16 +313,6 @@
 
   <!-- Único <canvas> WebGL sobreposto a tudo (desligado fora das transições) -->
   <canvas id="webgl-transition" aria-hidden="true"></canvas>
-
-  <!-- Fonte de textura animada para o Ink Bleed -->
-  <video
-    id="ink-source-video"
-    src="refs/texture/ink.mp4"
-    muted
-    playsinline
-    preload="auto"
-    style="display: none"
-  ></video>
 
   <!-- Portfólio emergente após o Ink Bleed engolir o Shot-6 para #0A0B0E -->
   <section class="portfolio-section" id="portfolio-section" aria-label="Portfólio do Desenvolvedor">

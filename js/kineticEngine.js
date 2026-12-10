@@ -1,7 +1,7 @@
 /**
- * KineticEngine — Kinetic Time-Scaling + 2.5D Mouse Reactive Parallax
+ * KineticEngine — Kinetic Time-Scaling (calibrado para 3200vh) + 2.5D Mouse Tracker
  * Converte a velocidade do ScrollTrigger em um multiplicador suave [1.0, 2.5]
- * com inércia orgânica (Lerp exponencial) para dirigir Rive, Canvas e Vídeos.
+ * com inércia orgânica (Lerp exponencial) para dirigir Rive, Canvas, GSAP e Vídeo.
  */
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -39,7 +39,7 @@ export class KineticEngine {
     if (speed > 2) {
       this.lastVelocityTime = performance.now();
     }
-    const mapped = 1.0 + (speed / 1800) * 1.5;
+    const mapped = 1.0 + (speed / 2200) * 1.5;
     this.targetTimeScale = clamp(mapped, this.minScale, this.maxScale);
   }
 
@@ -55,13 +55,12 @@ export class KineticEngine {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     const now = performance.now();
 
-    // Se o scroll parou recentemente, o alvo volta ao repouso absoluto (1.0)
-    if (now - this.lastVelocityTime > 110) {
+    if (now - this.lastVelocityTime > 120) {
       this.targetTimeScale = this.minScale;
     }
 
     // Lerp exponencial assimétrico: sobe rápido, desacelera com inércia orgânica
-    const rate = this.targetTimeScale > this.timeScale ? 8.0 : 3.0;
+    const rate = this.targetTimeScale > this.timeScale ? 8.0 : 2.8;
     const alpha = 1 - Math.exp(-rate * safeDt);
     this.timeScale = clamp(
       this.timeScale + (this.targetTimeScale - this.timeScale) * alpha,
@@ -69,17 +68,14 @@ export class KineticEngine {
       this.maxScale
     );
 
-    // Suavização 2.5D do mouse
-    const mouseAlpha = 1 - Math.exp(-5.5 * safeDt);
+    const mouseAlpha = 1 - Math.exp(-5.0 * safeDt);
     this.mouseX += (this.targetMouseX - this.mouseX) * mouseAlpha;
     this.mouseY += (this.targetMouseY - this.mouseY) * mouseAlpha;
 
-    // Propaga timeScale para tweens contínuos GSAP (folhas, sementes, trigo)
     for (let i = 0; i < this.windTweens.length; i++) {
       this.windTweens[i].timeScale(this.timeScale);
     }
 
-    // Propaga timeScale para vídeos acoplados (ember.mp4 no Shot-4)
     for (let i = 0; i < this.videos.length; i++) {
       const video = this.videos[i];
       if (!video.paused && Math.abs(video.playbackRate - this.timeScale) > 0.02) {

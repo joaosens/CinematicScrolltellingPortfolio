@@ -1,9 +1,9 @@
 /**
- * RiveController — @rive-app/canvas@2.59.0 com Kinetic Time-Scaling
- * - Mantém cenas com opacity: 1 atrás da cena ativa durante o aquecimento
- *   para o worker Rive pintar a arte real (sem placeholder "RIVE"), pausando
- *   cenas inativas sem usar getImageData (0 warnings).
- * - Envolve advanceAndReportChanges para multiplicar elapsedTime pelo timeScale [1.0, 2.5].
+ * RiveController — @rive-app/canvas@2.59.0 com Pré-Rolamento Acelerado & Kinetic Time-Scaling
+ * - Nunca chama pause() após o carregamento: todos os 8 .riv permanecem vivos
+ *   em seus loops (WindLoop / WindAndHeavyBreath) e aceleram com o scroll (1.0 -> 2.5).
+ * - Pré-rola 3.2s virtuais a 8x sob #cinema-curtain antes de exibir a página,
+ *   eliminando 100% a watermark inicial "R I V E".
  */
 
 export class RiveController {
@@ -11,17 +11,22 @@ export class RiveController {
     this.entries = [];
     this.activeSceneIds = new Set(['scene-act1']);
     this.timeScale = 1.0;
+    this.isWarmingUp = true;
+    this.warmupSpeed = 8.0;
     this.resizeObserver = null;
   }
 
   async init() {
     const stages = Array.from(document.querySelectorAll('[data-rive-src]'));
-    if (!stages.length) return;
+    if (!stages.length) {
+      this.isWarmingUp = false;
+      return;
+    }
 
     const RiveLib = window.rive;
     if (!RiveLib || !RiveLib.Rive) {
       console.error('[RiveController] Runtime @rive-app/canvas não encontrado.');
-      stages.forEach((stage) => stage.classList.add('is-fallback'));
+      this.isWarmingUp = false;
       return;
     }
 
@@ -37,19 +42,12 @@ export class RiveController {
 
         if (entry.canvas.width !== targetW || entry.canvas.height !== targetH) {
           entry.instance.resizeDrawingSurfaceToCanvas();
-          if (!this.activeSceneIds.has(entry.sceneId)) {
-            entry.instance.play();
-            setTimeout(() => {
-              if (!this.activeSceneIds.has(entry.sceneId)) {
-                entry.instance.pause();
-              }
-            }, 350);
-          }
         }
       }
     });
 
     await Promise.all(stages.map((stage) => this.mountStage(stage, RiveLib)));
+    this.isWarmingUp = false;
   }
 
   resolveFit(RiveLib, fitKey) {
@@ -67,6 +65,33 @@ export class RiveController {
     }
   }
 
+  resolveAlignment(RiveLib, alignKey) {
+    switch ((alignKey || 'bottomCenter').toLowerCase()) {
+      case 'bottomright':
+        return RiveLib.Alignment.BottomRight;
+      case 'bottomleft':
+        return RiveLib.Alignment.BottomLeft;
+      case 'center':
+        return RiveLib.Alignment.Center;
+      default:
+        return RiveLib.Alignment.BottomCenter;
+    }
+  }
+
+  waitForWarmup(entry, minVirtualSeconds = 3.2, maxWaitMs = 2500) {
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const check = () => {
+        if (entry.virtualTime >= minVirtualSeconds || performance.now() - start >= maxWaitMs) {
+          resolve();
+          return;
+        }
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
+  }
+
   mountStage(stage, RiveLib) {
     return new Promise((resolve) => {
       const canvas = stage.querySelector('canvas');
@@ -82,6 +107,7 @@ export class RiveController {
       const stateMachine = stage.dataset.riveSm || undefined;
       const animations = stage.dataset.riveAnim || undefined;
       const fit = this.resolveFit(RiveLib, stage.dataset.riveFit);
+      const alignment = this.resolveAlignment(RiveLib, stage.dataset.riveAlign);
 
       const entry = {
         stage,
@@ -89,6 +115,7 @@ export class RiveController {
         sceneId,
         instance: null,
         loaded: false,
+        virtualTime: 0,
       };
 
       try {
@@ -101,30 +128,34 @@ export class RiveController {
           enableRiveListeners: false,
           layout: new RiveLib.Layout({
             fit,
-            alignment: RiveLib.Alignment.BottomCenter,
+            alignment,
           }),
           onLoad: () => {
             entry.loaded = true;
-            stage.classList.remove('is-fallback');
             riveInstance.resizeDrawingSurfaceToCanvas();
 
             if (typeof riveInstance.advanceAndReportChanges === 'function') {
               const origAdvance = riveInstance.advanceAndReportChanges.bind(riveInstance);
               riveInstance.advanceAndReportChanges = (elapsedTime, time) => {
-                return origAdvance(elapsedTime * this.timeScale, time);
+                const mult = this.isWarmingUp ? this.warmupSpeed : this.timeScale;
+                const safeElapsed = Math.min(0.05, Math.max(0, elapsedTime));
+                const res = origAdvance(safeElapsed * mult, time);
+                entry.virtualTime += safeElapsed * mult;
+                return res;
               };
             }
 
-            if (!stateMachine && animations) {
+            if (stateMachine) {
+              riveInstance.play(stateMachine);
+            } else if (animations) {
               riveInstance.play(animations);
             }
 
             this.resizeObserver?.observe(canvas);
-            resolve();
+            this.waitForWarmup(entry).then(resolve);
           },
           onLoadError: (err) => {
             console.warn(`[RiveController] Falha ao carregar ${src}:`, err);
-            stage.classList.add('is-fallback');
             resolve();
           },
         });
@@ -133,7 +164,6 @@ export class RiveController {
         this.entries.push(entry);
       } catch (err) {
         console.warn(`[RiveController] Erro ao instanciar ${src}:`, err);
-        stage.classList.add('is-fallback');
         resolve();
       }
     });
@@ -149,10 +179,6 @@ export class RiveController {
 
   renderSceneNow(sceneEl) {
     if (!sceneEl) return;
-  }
-
-  getFallbackCount() {
-    return document.querySelectorAll('.rive-stage.is-fallback').length;
   }
 
   destroy() {

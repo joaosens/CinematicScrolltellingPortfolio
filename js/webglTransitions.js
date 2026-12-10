@@ -1,10 +1,11 @@
 /**
  * WebGLTransitions — Único <canvas id="webgl-transition"> WebGL sobreposto a tudo
- * Utiliza gl-transition + gl-transitions via ESM CDN para:
- * - Sandblast (Ato I -> Ato II dourado / Ato II -> Ato III cinza)
+ * - Sandblast (Ato I -> Ato II dourado / Ato II -> Ato III cinza) com frost baixo
+ *   para desintegrar diretamente o shot real sem véu cinza sólido.
  * - HeatShrink (Ato III -> Clímax Shot-6)
- * E um shader WebGL auxiliar de Ink Bleed acoplado a refs/texture/ink.mp4
- * para o Clímax -> Portfólio (#0A0B0E).
+ * - Ink Bleed 100% Procedural (inspirado em refs/texture/ink.mp4):
+ *   gotas grossas no canto superior esquerdo com fibras capilares orgânicas
+ *   contaminando toda a cena até o #0A0B0E.
  */
 
 import createTransition from 'https://esm.sh/gl-transition';
@@ -23,14 +24,13 @@ const INK_FRAG = `
 precision highp float;
 varying vec2 v_uv;
 uniform sampler2D u_from;
-uniform sampler2D u_ink;
 uniform float u_progress;
-uniform float u_hasVideo;
+uniform float u_aspect;
 uniform vec3 u_voidColor;
 
 float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.23);
   return fract(p.x * p.y);
 }
 
@@ -48,46 +48,71 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
-  for (int i = 0; i < 4; i++) {
+  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+  for (int i = 0; i < 6; i++) {
     v += a * noise(p);
-    p *= 2.03;
+    p = rot * p * 2.04 + vec2(13.1, 7.7);
     a *= 0.5;
   }
   return v;
 }
 
+float dropMask(vec2 uvAsp, vec2 centerAsp, float radius, float thresholdBias, float warpNoise, float fiberNoise) {
+  vec2 delta = uvAsp - centerAsp;
+  float dist = length(delta);
+  float angle = atan(delta.y, delta.x);
+  // Estrias capilares radiais simulando infiltração da tinta em fibras de papel
+  float radialTendrils = sin(angle * 14.0 + warpNoise * 6.5) * 0.032 +
+                         sin(angle * 29.0 - fiberNoise * 9.0) * 0.016;
+  float edge = dist - (warpNoise * 0.24 + fiberNoise * 0.09 + radialTendrils) + thresholdBias;
+  return smoothstep(radius, radius - 0.022, edge);
+}
+
 void main() {
   vec4 sceneCol = texture2D(u_from, v_uv);
 
-  // Origem da contaminação no canto superior esquerdo (WebGL UV: x=0, y=1)
-  vec2 topLeft = vec2(0.0, 1.0);
-  float dist = length((v_uv - topLeft) * vec2(1.15, 1.0));
-  float orgNoise = fbm(v_uv * 7.5) * 0.24 + fbm(v_uv * 18.0) * 0.08;
-  float radialWave = smoothstep(u_progress * 1.92, u_progress * 1.92 - 0.14, dist - orgNoise);
+  float p = clamp(u_progress, 0.0, 1.0);
+  vec2 uvAsp = vec2(v_uv.x * u_aspect, v_uv.y);
 
-  float inkMask = radialWave;
+  // Domain-warping multi-oitava para manchas orgânicas de nanquim
+  vec2 q = vec2(fbm(uvAsp * 3.2), fbm(uvAsp * 3.2 + vec2(5.2, 1.3)));
+  float warpNoise = fbm(uvAsp * 4.4 + q * 2.1);
+  float fiberNoise = fbm(uvAsp * 14.0 - q * 1.4);
 
-  if (u_hasVideo > 0.5) {
-    vec3 inkSample = texture2D(u_ink, v_uv).rgb;
-    float luma = dot(inkSample, vec3(0.299, 0.587, 0.114));
-    float ink = 1.0 - luma;
-    // Threshold nítido de nanquim preto sobre branco sem véu cinza intermediário
-    float videoMask = smoothstep(0.28, 0.60, ink + smoothstep(0.62, 1.0, u_progress) * 0.95);
-    inkMask = clamp(max(videoMask * step(0.02, u_progress), radialWave * smoothstep(0.55, 0.96, u_progress)), 0.0, 1.0);
-  }
+  // Gotas grossas caindo/espalhando a partir do canto superior esquerdo (WebGL UV y=1 é topo)
+  float t1 = smoothstep(0.0, 0.92, p);
+  float t2 = smoothstep(0.08, 0.95, p);
+  float t3 = smoothstep(0.14, 0.98, p);
+  float t4 = smoothstep(0.22, 1.00, p);
 
-  inkMask *= smoothstep(0.0, 0.04, u_progress);
-  inkMask = mix(inkMask, 1.0, smoothstep(0.92, 0.99, u_progress));
+  float maxReach = max(u_aspect, 1.0) * 1.68;
 
-  vec3 outRgb = mix(sceneCol.rgb, u_voidColor, inkMask);
+  float m1 = dropMask(uvAsp, vec2(0.08 * u_aspect, 0.90), t1 * maxReach, 0.02, warpNoise, fiberNoise);
+  float m2 = dropMask(uvAsp, vec2(0.21 * u_aspect, 0.84), t2 * maxReach * 0.92, 0.03, warpNoise, fiberNoise);
+  float m3 = dropMask(uvAsp, vec2(0.05 * u_aspect, 0.72), t2 * maxReach * 0.88, 0.04, warpNoise, fiberNoise);
+  float m4 = dropMask(uvAsp, vec2(0.30 * u_aspect, 0.93), t3 * maxReach * 0.86, 0.03, warpNoise, fiberNoise);
+  float m5 = dropMask(uvAsp, vec2(0.16 * u_aspect, 0.64), t4 * maxReach * 0.96, 0.02, warpNoise, fiberNoise);
+
+  // Respingos satélites que estouram perto das bordas das gotas maiores
+  float splatter = smoothstep(0.68, 0.75, fiberNoise + p * 0.34) *
+                   smoothstep(t1 * maxReach + 0.16, t1 * maxReach - 0.08, length(uvAsp - vec2(0.14 * u_aspect, 0.84)));
+
+  float inkMask = max(max(max(m1, m2), max(m3, m4)), max(m5, splatter));
+  inkMask *= smoothstep(0.0, 0.03, p);
+  inkMask = mix(inkMask, 1.0, smoothstep(0.92, 0.995, p));
+
+  // Leve escurecimento úmido na fronteira da gota antes da tinta sólida #0A0B0E
+  float wetRim = smoothstep(0.15, 0.55, inkMask) * (1.0 - smoothstep(0.60, 0.95, inkMask));
+  vec3 tintedScene = mix(sceneCol.rgb, sceneCol.rgb * 0.35, wetRim * 0.75);
+  vec3 outRgb = mix(tintedScene, u_voidColor, smoothstep(0.18, 0.78, inkMask));
+
   gl_FragColor = vec4(outRgb, 1.0);
 }
 `;
 
 export class WebGLTransitions {
-  constructor(canvas, inkVideo) {
+  constructor(canvas) {
     this.canvas = canvas;
-    this.inkVideo = inkVideo;
     this.gl = canvas.getContext('webgl', {
       alpha: true,
       premultipliedAlpha: false,
@@ -113,11 +138,9 @@ export class WebGLTransitions {
 
     this.fromTex = null;
     this.toTex = null;
-    this.inkTex = null;
 
     this.capturedFromKey = null;
     this.capturedToKey = null;
-    this.lastSeekTime = -1;
     this.visible = false;
 
     this.initWebGL();
@@ -134,7 +157,6 @@ export class WebGLTransitions {
       return;
     }
 
-    // Buffer de triângulo fullscreen exigido pelo gl-transition
     this.triBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.triBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, -1, 4, 4, -1]), gl.STATIC_DRAW);
@@ -159,7 +181,6 @@ export class WebGLTransitions {
     this.inkProgram = this.compileInkProgram(gl);
     this.fromTex = this.createTextureWrapper(gl);
     this.toTex = this.createTextureWrapper(gl);
-    this.inkTex = this.createTextureWrapper(gl);
   }
 
   compileInkProgram(gl) {
@@ -191,9 +212,8 @@ export class WebGLTransitions {
     return {
       program: prog,
       uFrom: gl.getUniformLocation(prog, 'u_from'),
-      uInk: gl.getUniformLocation(prog, 'u_ink'),
       uProgress: gl.getUniformLocation(prog, 'u_progress'),
-      uHasVideo: gl.getUniformLocation(prog, 'u_hasVideo'),
+      uAspect: gl.getUniformLocation(prog, 'u_aspect'),
       uVoidColor: gl.getUniformLocation(prog, 'u_voidColor'),
     };
   }
@@ -217,7 +237,7 @@ export class WebGLTransitions {
       new Uint8Array([10, 11, 14, 255])
     );
 
-    const wrapper = {
+    return {
       tex,
       shape: [1, 1],
       bind(unit) {
@@ -226,7 +246,6 @@ export class WebGLTransitions {
         return unit;
       },
     };
-    return wrapper;
   }
 
   uploadTexture(wrapper, source, w, h) {
@@ -253,7 +272,6 @@ export class WebGLTransitions {
       this.canvas.height = ph;
     }
 
-    // Buffers offscreen em resolução CSS 1x (rápido para drawImage e texturas WebGL nítidas)
     for (const c of [this.fromCanvas, this.toCanvas, this.tempCanvas]) {
       if (c.width !== w || c.height !== h) {
         c.width = w;
@@ -273,22 +291,13 @@ export class WebGLTransitions {
     this.capturedToKey = null;
   }
 
-  /**
-   * Compositor 2D Offscreen: captura a cena respeitando transforms,
-   * filtros CSS (Focus Pull / Rack Focus), object-fit e Frame Break.
-   */
-  captureScene(sceneEl, targetCanvas, targetCtx, riveController) {
+  captureScene(sceneEl, targetCanvas, targetCtx) {
     if (!sceneEl || !targetCtx) return;
-
-    if (riveController) {
-      riveController.renderSceneNow(sceneEl);
-    }
 
     const w = targetCanvas.width;
     const h = targetCanvas.height;
     targetCtx.clearRect(0, 0, w, h);
 
-    // Cor de fundo da cena (#FFFFFF no Shot-6, #0A0B0E ou tom base nas demais)
     const sceneBg = getComputedStyle(sceneEl).backgroundColor || '#0A0B0E';
     targetCtx.fillStyle = sceneBg;
     targetCtx.fillRect(0, 0, w, h);
@@ -309,7 +318,7 @@ export class WebGLTransitions {
       targetCtx.restore();
     }
 
-    // Impact Panel visível (Shot-2 ou Shot-4) com moldura, sombra e Frame Break 3D
+    // Impact Panel visível (Shot-2 ou Shot-4)
     const impactPanel = sceneEl.querySelector('.impact-panel');
     if (impactPanel) {
       const pStyle = getComputedStyle(impactPanel);
@@ -330,7 +339,6 @@ export class WebGLTransitions {
       drawCtx = this.tempCtx;
     }
 
-    // Desenha todas as mídias do container respeitando z-index das camadas
     const items = Array.from(container.querySelectorAll('img, canvas'));
     const sorted = items
       .map((el, index) => ({
@@ -342,19 +350,14 @@ export class WebGLTransitions {
 
     for (const item of sorted) {
       const el = item.el;
-      if (el.classList.contains('rive-stage__fallback')) {
-        const parent = el.closest('.rive-stage');
-        if (!parent || !parent.classList.contains('is-fallback')) continue;
-      }
+      // Exclui folhas, trigos soltos e dente-de-leão para não congelarem nas transições WebGL
+      if (el.closest('.wheat-wind-layer, .act3-leaves, .shot1-dandelion-wrap')) continue;
+
       const style = getComputedStyle(el);
       if (style.display === 'none' || parseFloat(style.opacity || '1') <= 0.01) continue;
 
-      const parentLayer = el.closest('.wheat-wind-layer, .seed-cluster, .leaf-group, .shot1-dandelion');
-      const layerOpacity = parentLayer ? parseFloat(getComputedStyle(parentLayer).opacity || '1') : 1;
-      if (layerOpacity <= 0.01) continue;
-
       drawCtx.save();
-      drawCtx.globalAlpha = parseFloat(style.opacity || '1') * layerOpacity;
+      drawCtx.globalAlpha = parseFloat(style.opacity || '1');
       if (style.filter && style.filter !== 'none') {
         drawCtx.filter = style.filter;
       }
@@ -390,13 +393,9 @@ export class WebGLTransitions {
     ctx.save();
     ctx.globalAlpha = panelOpacity;
 
-    // 1. Sombra dura de HQ + fundo preto da moldura
-    ctx.save();
+    // 1. Apenas UMA sombra dura de HQ (18px, 20px)
     ctx.fillStyle = '#000000';
-    ctx.shadowColor = 'rgba(0,0,0,0.95)';
-    ctx.shadowBlur = 32;
-    ctx.fillRect(fRect.left + 16, fRect.top + 18, fRect.width, fRect.height);
-    ctx.restore();
+    ctx.fillRect(fRect.left + 18, fRect.top + 20, fRect.width, fRect.height);
 
     // 2. Conteúdo interno recortado dentro da borda de 8px
     const border = 8;
@@ -422,15 +421,13 @@ export class WebGLTransitions {
       ctx.restore();
     }
 
-    // Sementes do Shot-2 dentro da moldura, atrás do character
     const seeds = frameEl.querySelectorAll('.seed-sprite img');
     for (const sImg of seeds) {
-      const sStyle = getComputedStyle(sImg);
-      this.drawMediaElement(ctx, sImg, sStyle);
+      this.drawMediaElement(ctx, sImg, getComputedStyle(sImg));
     }
     ctx.restore();
 
-    // 3. Borda grossa escura (desenhada antes do character para permitir Frame Break no topo)
+    // 3. Borda escura (antes do character para permitir Frame Break no topo)
     ctx.strokeStyle = '#040507';
     ctx.lineWidth = border;
     ctx.strokeRect(
@@ -440,7 +437,7 @@ export class WebGLTransitions {
       fRect.height - border
     );
 
-    // 4. Character com Frame Break 3D (laterais/base cortadas, topo livre para o cabelo sair!)
+    // 4. Character com Frame Break 3D
     const charWrap = panelEl.querySelector('.impact-panel__character-wrap');
     if (charWrap) {
       ctx.save();
@@ -453,12 +450,9 @@ export class WebGLTransitions {
       );
       ctx.clip();
 
-      const charMedia = charWrap.querySelector('.rive-stage.is-fallback')
-        ? charWrap.querySelector('.rive-stage__fallback')
-        : charWrap.querySelector('canvas');
-
-      if (charMedia) {
-        this.drawMediaElement(ctx, charMedia, getComputedStyle(charMedia));
+      const charCanvas = charWrap.querySelector('canvas');
+      if (charCanvas) {
+        this.drawMediaElement(ctx, charCanvas, getComputedStyle(charCanvas));
       }
       ctx.restore();
     }
@@ -563,7 +557,7 @@ export class WebGLTransitions {
     }
   }
 
-  renderGlTransition(kind, key, fromScene, toScene, progress, params, riveController) {
+  renderGlTransition(kind, key, fromScene, toScene, progress, params) {
     const gl = this.gl;
     const runner = kind === 'heatShrink' ? this.heatShrink : this.sandblast;
     if (!gl || !runner) return;
@@ -574,13 +568,13 @@ export class WebGLTransitions {
     const toKey = `${key}-to`;
 
     if (this.capturedFromKey !== fromKey) {
-      this.captureScene(fromScene, this.fromCanvas, this.fromCtx, riveController);
+      this.captureScene(fromScene, this.fromCanvas, this.fromCtx);
       this.uploadTexture(this.fromTex, this.fromCanvas, this.fromCanvas.width, this.fromCanvas.height);
       this.capturedFromKey = fromKey;
     }
 
     if (this.capturedToKey !== toKey) {
-      this.captureScene(toScene, this.toCanvas, this.toCtx, riveController);
+      this.captureScene(toScene, this.toCanvas, this.toCtx);
       this.uploadTexture(this.toTex, this.toCanvas, this.toCanvas.width, this.toCanvas.height);
       this.capturedToKey = toKey;
     }
@@ -597,7 +591,7 @@ export class WebGLTransitions {
     );
   }
 
-  renderInkBleed(fromScene, progress, riveController) {
+  renderInkBleed(fromScene, progress) {
     const gl = this.gl;
     const prog = this.inkProgram;
     if (!gl || !prog) return;
@@ -606,30 +600,17 @@ export class WebGLTransitions {
 
     const fromKey = 'climax-ink-from';
     if (this.capturedFromKey !== fromKey) {
-      this.captureScene(fromScene, this.fromCanvas, this.fromCtx, riveController);
+      this.captureScene(fromScene, this.fromCanvas, this.fromCtx);
       this.uploadTexture(this.fromTex, this.fromCanvas, this.fromCanvas.width, this.fromCanvas.height);
       this.capturedFromKey = fromKey;
-    }
-
-    const vid = this.inkVideo;
-    let hasVideo = 0.0;
-    if (vid && vid.readyState >= 2 && Number.isFinite(vid.duration) && vid.duration > 0) {
-      const targetTime = Math.min(vid.duration - 0.04, Math.max(0, progress * (vid.duration - 0.04)));
-      if (Math.abs(targetTime - this.lastSeekTime) > 0.03) {
-        vid.currentTime = targetTime;
-        this.lastSeekTime = targetTime;
-      }
-      this.uploadTexture(this.inkTex, vid, vid.videoWidth || 736, vid.videoHeight || 414);
-      hasVideo = 1.0;
     }
 
     this.bindVertexAttrib();
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.useProgram(prog.program);
     gl.uniform1i(prog.uFrom, this.fromTex.bind(0));
-    gl.uniform1i(prog.uInk, this.inkTex.bind(1));
     gl.uniform1f(prog.uProgress, Math.max(0, Math.min(1, progress)));
-    gl.uniform1f(prog.uHasVideo, hasVideo);
+    gl.uniform1f(prog.uAspect, this.width / Math.max(1, this.height));
     gl.uniform3f(prog.uVoidColor, 10 / 255, 11 / 255, 14 / 255);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

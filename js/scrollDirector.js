@@ -1,11 +1,13 @@
 /**
- * ScrollDirector — Direção Cinematográfica Master (GSAP ScrollTrigger)
- * Orquestra os 3 Atos, Impact Panels (Focus Pull + Slam + Frame Break),
- * Transições WebGL (Sandblast, HeatShrink, Ink Bleed), Rack Focus Bilateral
- * e a emergência dos Cards do Portfólio.
+ * ScrollDirector — Direção Cinematográfica Master (GSAP ScrollTrigger sobre 3200vh)
+ * - Parallax 2.5D Edge-Locked (nunca descola bordas; hover estica naturalmente)
+ * - Folhas e trigos não-Rive entram apenas após o término das transições WebGL
+ * - Tronco do Ato III cruza de 1/3 (33.333vw) até 5/6 (83.333vw)
+ * - Sandblast real (frost mínimo), HeatShrink, Ink Bleed procedural e Portfólio sem vazamento
  */
 
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const clamp01 = (v) => clamp(v, 0, 1);
 const powerOut = (t, pow = 4) => 1 - Math.pow(1 - clamp01(t), pow);
 
 export class ScrollDirector {
@@ -26,6 +28,7 @@ export class ScrollDirector {
       act1Focus: document.getElementById('act1-focus-target'),
       shot1Bg: document.querySelector('.shot1-bg'),
       shot1Char: document.querySelector('.shot1-character'),
+      shot1DandelionWrap: document.getElementById('shot1-dandelion-wrap'),
       shot1Dandelion: document.getElementById('shot1-dandelion'),
       impactShot2: document.getElementById('impact-shot2'),
 
@@ -33,6 +36,8 @@ export class ScrollDirector {
       shot3Bg: document.querySelector('.shot3-bg'),
       shot3Char: document.querySelector('.shot3-character'),
       shot3Overlay: document.querySelector('.shot3-overlay-rive'),
+      wheatBack: document.getElementById('wheat-layer-back'),
+      wheatFront: document.getElementById('wheat-layer-front'),
       impactShot4: document.getElementById('impact-shot4'),
       emberVideo: document.getElementById('shot4-ember-video'),
 
@@ -40,10 +45,12 @@ export class ScrollDirector {
       shot5Bg: document.querySelector('.shot5-bg'),
       shot5Char: document.querySelector('.shot5-character'),
       shot5Overlay: document.querySelector('.shot5-overlay-rive'),
+      act3Leaves: document.getElementById('act3-leaves'),
       macroTrunk: document.getElementById('act3-macro-trunk'),
 
       shot6Char: document.querySelector('.shot6-character'),
       portfolio: document.getElementById('portfolio-section'),
+      portfolioHeader: document.querySelector('.portfolio-header'),
       portfolioCards: Array.from(document.querySelectorAll('.portfolio-card')),
     };
 
@@ -51,19 +58,33 @@ export class ScrollDirector {
     this.mouseFrozen = false;
     this.progress = 0;
 
-    this.parallaxLayers = [];
-    this.collectParallaxLayers();
-  }
+    // Estado base do scroll nos BGs para compor com o mouse sem descolar bordas
+    this.bgScroll = {
+      'scene-act1': { x: 0, y: 0, scale: 1.22 },
+      'scene-act2': { x: 0, y: 0, scale: 1.22 },
+      'scene-act3': { x: 0, y: 0, scale: 1.22 },
+    };
 
-  collectParallaxLayers() {
-    document.querySelectorAll('.scene [data-parallax-depth]').forEach((el) => {
-      const scene = el.closest('.scene');
-      this.parallaxLayers.push({
-        el,
-        sceneId: scene ? scene.id : '',
-        depth: parseFloat(el.dataset.parallaxDepth || '0.5'),
-      });
-    });
+    this.bgTargets = Array.from(document.querySelectorAll('.scene [data-bg-parallax]')).map((el) => ({
+      el,
+      sceneId: el.closest('.scene')?.id || '',
+      depth: parseFloat(el.dataset.bgParallax || '1.0'),
+    }));
+
+    this.edgeTargets = Array.from(document.querySelectorAll('.scene [data-edge-parallax]')).map((el) => ({
+      el,
+      sceneId: el.closest('.scene')?.id || '',
+      mode: el.dataset.edgeParallax,
+      depth: parseFloat(el.dataset.parallaxDepth || '0.5'),
+    }));
+
+    this.wheatTweens = [];
+    this.wheatGroups = [];
+    this.wheatActive = null;
+
+    this.leafTweens = [];
+    this.leafGroups = [];
+    this.leavesActive = null;
   }
 
   init() {
@@ -75,7 +96,6 @@ export class ScrollDirector {
 
     gsap.registerPlugin(ScrollTrigger);
 
-    // Centraliza os Impact Panels via GSAP para combinar com left: 33.33% / 66.66% e scale Slam
     gsap.set([this.els.impactShot2, this.els.impactShot4], {
       xPercent: -50,
       yPercent: -50,
@@ -105,7 +125,7 @@ export class ScrollDirector {
   }
 
   initWindLoops(gsap) {
-    // 1) Micro sementes dentro do Shot-2 (apenas atrás do personagem)
+    // 1) Micro sementes dentro do Shot-2 (atrás do personagem)
     document.querySelectorAll('#shot2-seeds-layer .seed-cluster').forEach((cluster, idx) => {
       const duration = parseFloat(cluster.dataset.windDuration || '5');
       const delay = parseFloat(cluster.dataset.windDelay || '0');
@@ -136,54 +156,63 @@ export class ScrollDirector {
       });
     });
 
-    // 2) Grupos traseiros e frontais de shot-3(2).png no Ato II (movidos pela física do vento)
+    // 2) Trigos shot-3(2).png horizontais no Ato II (começam fora da box à esquerda e só correm após transição)
     document.querySelectorAll('#scene-act2 .wheat-drift-group').forEach((group, idx) => {
+      this.wheatGroups.push(group);
       const duration = parseFloat(group.dataset.windDuration || '4.4');
       const delay = parseFloat(group.dataset.windDelay || '0');
       const isBack = Boolean(group.closest('.wheat-wind-layer--back'));
+
       const tween = gsap.fromTo(
         group,
-        { x: '-22vw', y: 12 },
+        { x: '-32vw', y: 8 },
         {
           x: '115vw',
-          y: isBack ? -10 - (idx % 2) * 8 : -22 - (idx % 2) * 14,
+          y: isBack ? -8 - (idx % 2) * 6 : -18 - (idx % 2) * 10,
           duration,
           delay,
           ease: 'none',
           repeat: -1,
+          paused: true,
         }
       );
+      this.wheatTweens.push(tween);
       this.kinetic.registerWindTween(tween);
 
       group.querySelectorAll('.wheat-drift-stalk').forEach((stalk, sIdx) => {
         const tilt = gsap.to(stalk, {
-          rotation: `+=${sIdx % 2 === 0 ? 14 : -11}`,
-          y: `+=${8 + sIdx * 5}`,
+          rotation: `+=${sIdx % 2 === 0 ? 7 : -6}`,
+          y: `+=${6 + sIdx * 4}`,
           duration: 1.2 + sIdx * 0.25,
           ease: 'sine.inOut',
           yoyo: true,
           repeat: -1,
         });
+        this.wheatTweens.push(tilt);
         this.kinetic.registerWindTween(tilt);
       });
     });
 
-    // 3) Folhas estáticas no Ato III (varrendo da direita para a esquerda)
+    // 3) Folhas estáticas no Ato III (começam fora da box à direita e só correm após transição)
     document.querySelectorAll('#act3-leaves .leaf-group').forEach((group, idx) => {
+      this.leafGroups.push(group);
       const duration = parseFloat(group.dataset.windDuration || '7');
       const delay = parseFloat(group.dataset.windDelay || '0');
+
       const tween = gsap.fromTo(
         group,
-        { x: '112vw', y: -16 },
+        { x: '115vw', y: -16 },
         {
-          x: '-24vw',
+          x: '-26vw',
           y: 36 + (idx % 3) * 24,
           duration,
           delay,
           ease: 'none',
           repeat: -1,
+          paused: true,
         }
       );
+      this.leafTweens.push(tween);
       this.kinetic.registerWindTween(tween);
 
       group.querySelectorAll('.leaf-item').forEach((leaf, lIdx) => {
@@ -195,20 +224,56 @@ export class ScrollDirector {
           yoyo: true,
           repeat: -1,
         });
+        this.leafTweens.push(flutter);
         this.kinetic.registerWindTween(flutter);
       });
     });
+
+    this.setWheatActive(false);
+    this.setLeavesActive(false);
   }
 
-  setActiveScene(sceneId, extraScenes = []) {
+  setWheatActive(active) {
+    if (this.wheatActive === active) return;
+    this.wheatActive = active;
+
+    this.els.wheatBack?.classList.toggle('is-live', active);
+    this.els.wheatFront?.classList.toggle('is-live', active);
+
+    if (active) {
+      this.wheatTweens.forEach((t) => t.resume());
+    } else {
+      this.wheatTweens.forEach((t) => t.pause());
+      if (window.gsap && this.wheatGroups.length) {
+        window.gsap.set(this.wheatGroups, { x: '-32vw' });
+      }
+    }
+  }
+
+  setLeavesActive(active) {
+    if (this.leavesActive === active) return;
+    this.leavesActive = active;
+
+    this.els.act3Leaves?.classList.toggle('is-live', active);
+
+    if (active) {
+      this.leafTweens.forEach((t) => t.resume());
+    } else {
+      this.leafTweens.forEach((t) => t.pause());
+      if (window.gsap && this.leafGroups.length) {
+        window.gsap.set(this.leafGroups, { x: '115vw' });
+      }
+    }
+  }
+
+  setActiveScene(sceneId) {
     if (this.currentActiveScene !== sceneId) {
       this.currentActiveScene = sceneId;
       Object.values(this.scenes).forEach((el) => {
         el.classList.toggle('is-active', el.id === sceneId);
       });
     }
-
-    this.rive.setActiveScenes([sceneId, ...extraScenes]);
+    this.rive.setActiveScenes([sceneId]);
     this.dust?.setActive(sceneId === 'scene-act1');
   }
 
@@ -222,29 +287,31 @@ export class ScrollDirector {
     }
   }
 
-  applyAct1State(p1, impactP) {
-    const bgX = -2.2 + p1 * 4.4;
-    const bgY = 1.0 - p1 * 2.0;
-    this.els.shot1Bg.style.transform = `translate3d(${bgX}%, ${bgY}%, 0) scale(1.18)`;
+  applyAct1State(p1, impactP, isTransitioning = false) {
+    this.bgScroll['scene-act1'] = {
+      x: -2.2 + p1 * 4.4,
+      y: 1.0 - p1 * 2.0,
+      scale: 1.22,
+    };
 
-    // Character centralizado sem mover pixels por si, acompanhando suavemente o parallax da câmera
     const charX = -1.2 + p1 * 2.4;
-    this.els.shot1Char.style.transform = `translate3d(calc(-50% + ${charX}vw), 0, 0)`;
+    this.els.shot1Char.style.transform = `translate3d(calc(-50% + ${charX.toFixed(3)}vw), 0, 0)`;
 
     // Única dandelion (shot-2.png) nítida caindo e cruzando o lado direito
+    if (this.els.shot1DandelionWrap) {
+      this.els.shot1DandelionWrap.style.opacity = isTransitioning ? '0' : '1';
+    }
     const dX = 8 - p1 * 24;
     const dY = p1 * 140;
     const dRot = -12 + p1 * 44;
-    this.els.shot1Dandelion.style.transform = `translate3d(${dX}vw, ${dY}vh, 0) rotate(${dRot}deg)`;
+    this.els.shot1Dandelion.style.transform = `translate3d(${dX.toFixed(2)}vw, ${dY.toFixed(2)}vh, 0) rotate(${dRot.toFixed(2)}deg)`;
 
-    // Focus Pull no Impacto 1 (congela fundo com blur 15px e brightness 0.3)
     const focusRatio = powerOut(clamp01(impactP / 0.45), 2);
     const blur = 15 * focusRatio;
     const bright = 1 - 0.7 * focusRatio;
     this.els.act1Focus.style.filter =
       focusRatio > 0.005 ? `blur(${blur.toFixed(2)}px) brightness(${bright.toFixed(3)})` : 'none';
 
-    // The Slam (Shot-2): 1/3 esquerda, scale 1.3 -> 1.0, ease power4.out
     if (impactP > 0.001) {
       const slamT = powerOut(clamp01(impactP / 0.55), 4);
       const scale = 1.3 - 0.3 * slamT;
@@ -259,25 +326,24 @@ export class ScrollDirector {
   }
 
   applyAct2State(p2, impactP) {
-    const bgX = 2.8 - p2 * 5.6;
-    const bgY = -0.8 + p2 * 1.6;
-    const bgScale = 1.2 - p2 * 0.03;
-    this.els.shot3Bg.style.transform = `translate3d(${bgX}%, ${bgY}%, 0) scale(${bgScale.toFixed(4)})`;
+    this.bgScroll['scene-act2'] = {
+      x: 2.8 - p2 * 5.6,
+      y: -0.8 + p2 * 1.6,
+      scale: 1.24 - p2 * 0.03,
+    };
 
     const charX = 1.6 - p2 * 3.2;
-    this.els.shot3Char.style.transform = `translate3d(calc(-50% + ${charX}vw), 0, 0)`;
+    this.els.shot3Char.style.transform = `translate3d(calc(-50% + ${charX.toFixed(3)}vw), 0, 0)`;
 
     const ovX = 2.0 - p2 * 4.0;
-    this.els.shot3Overlay.style.transform = `translate3d(${ovX}%, 0, 0)`;
+    this.els.shot3Overlay.style.transform = `translate3d(${ovX.toFixed(3)}%, 0, 0)`;
 
-    // Focus Pull no Impacto 2
     const focusRatio = powerOut(clamp01(impactP / 0.45), 2);
     const blur = 15 * focusRatio;
     const bright = 1 - 0.7 * focusRatio;
     this.els.act2Focus.style.filter =
       focusRatio > 0.005 ? `blur(${blur.toFixed(2)}px) brightness(${bright.toFixed(3)})` : 'none';
 
-    // The Slam (Shot-4): 2/3 superior direito, scale 1.3 -> 1.0, ease power4.out
     if (impactP > 0.001) {
       const slamT = powerOut(clamp01(impactP / 0.55), 4);
       const scale = 1.3 - 0.3 * slamT;
@@ -295,30 +361,33 @@ export class ScrollDirector {
 
   applyAct3State(p3) {
     // Rack Focus Bilateral:
-    // - Fundo + Personagem + Grama + Folhas começam em blur(20px) e vão para blur(0px)
-    // - Tronco em primeiro plano começa em blur(0px) e converte o blur para si (0px -> 14px), SEMPRE com 0 transparência
+    // Fundo/Personagem/Grama/Folhas: 20px -> 0px
+    // Tronco: inicia nítido em 1/3 (33.333vw) e termina desfocado em 5/6 (83.333vw), 0 transparência
     const backdropBlur = 20 * (1 - p3);
     const trunkBlur = 14 * p3;
 
     this.els.act3Backdrop.style.filter = `blur(${backdropBlur.toFixed(2)}px)`;
 
-    const trunkX = -14 + p3 * 68; // cruza o quadro em primeiro plano
+    const trunkVw = 33.3333 + p3 * 50.0; // 33.333vw (1/3) -> 83.333vw (5/6)
     this.els.macroTrunk.style.opacity = '1';
-    this.els.macroTrunk.style.transform = `translate3d(${trunkX.toFixed(2)}vw, 0, 0)`;
+    this.els.macroTrunk.style.transform = `translate3d(calc(${trunkVw.toFixed(3)}vw - 65%), 0, 0)`;
     this.els.macroTrunk.style.filter = `blur(${trunkBlur.toFixed(2)}px)`;
 
-    const bgX = -1.8 + p3 * 3.6;
-    this.els.shot5Bg.style.transform = `translate3d(${bgX}%, 0, 0) scale(1.18)`;
+    this.bgScroll['scene-act3'] = {
+      x: -1.8 + p3 * 3.6,
+      y: 0,
+      scale: 1.22,
+    };
 
     const charScale = 1.0 + p3 * 0.03;
     this.els.shot5Char.style.transform = `translate3d(-50%, 0, 0) scale(${charScale.toFixed(4)})`;
 
     const ovX = 1.5 - p3 * 3.0;
-    this.els.shot5Overlay.style.transform = `translate3d(${ovX}%, 0, 0)`;
+    this.els.shot5Overlay.style.transform = `translate3d(${ovX.toFixed(3)}%, 0, 0)`;
   }
 
   applyAct4State(p4) {
-    const scale = 1.0 + p4 * 0.04;
+    const scale = 1.0 + p4 * 0.03;
     this.els.shot6Char.style.transform = `translate3d(0, 0, 0) scale(${scale.toFixed(4)})`;
   }
 
@@ -330,14 +399,23 @@ export class ScrollDirector {
       return;
     }
 
+    // Fundo #0A0B0E entra 100% opaco imediatamente (sem vazamento do Shot-6)
     this.els.portfolio.style.visibility = 'visible';
-    this.els.portfolio.style.opacity = clamp01(pPort / 0.2).toFixed(3);
+    this.els.portfolio.style.opacity = '1';
     this.els.portfolio.classList.add('is-visible');
 
-    const total = this.els.portfolioCards.length;
+    if (this.els.portfolioHeader) {
+      const hEased = powerOut(clamp01(pPort / 0.45), 3);
+      const hy = (1 - hEased) * 40;
+      const hBlur = (1 - hEased) * 10;
+      this.els.portfolioHeader.style.opacity = hEased.toFixed(3);
+      this.els.portfolioHeader.style.transform = `translate3d(0, ${hy.toFixed(2)}px, 0)`;
+      this.els.portfolioHeader.style.filter = `blur(${hBlur.toFixed(2)}px)`;
+    }
+
     this.els.portfolioCards.forEach((card, idx) => {
-      const start = idx * 0.12;
-      const local = clamp01((pPort - start) / 0.55);
+      const start = 0.08 + idx * 0.11;
+      const local = clamp01((pPort - start) / 0.52);
       const eased = powerOut(local, 3);
       const y = (1 - eased) * 70;
       const blur = (1 - eased) * 14;
@@ -351,25 +429,30 @@ export class ScrollDirector {
     this.progress = p;
     this.mouseFrozen = false;
 
+    const wheatLive = p >= 0.305 && p < 0.51;
+    const leavesLive = p >= 0.605 && p < 0.75;
+    this.setWheatActive(wheatLive);
+    this.setLeavesActive(leavesLive);
+
     if (p < 0.21) {
       // Ato I + Impact Shot-2
       this.webgl.hide();
+      this.setActiveScene('scene-act1');
       this.setEmberPlaying(false);
       this.applyPortfolioState(0);
 
       const p1 = clamp01(p / 0.14);
       const impactP = clamp01((p - 0.14) / 0.07);
-      this.setActiveScene('scene-act1', impactP > 0.05 ? ['scene-act2'] : []);
       this.mouseFrozen = impactP > 0.05;
-      this.applyAct1State(p1, impactP);
+      this.applyAct1State(p1, impactP, false);
     } else if (p < 0.30) {
-      // Transição WebGL Sandblast: Ato I -> Ato II (Areia dourada/terra)
+      // Sandblast I -> II (areia dourada, frost baixo para desintegrar o shot real)
       this.setActiveScene('scene-act1');
       this.setEmberPlaying(false);
       this.applyPortfolioState(0);
       this.mouseFrozen = true;
 
-      this.applyAct1State(1, 1);
+      this.applyAct1State(1, 1, true);
       this.applyAct2State(0, 0);
 
       const t = (p - 0.21) / 0.09;
@@ -380,25 +463,24 @@ export class ScrollDirector {
         this.scenes.act2,
         t,
         {
-          sand: 0.78,
-          frost: 0.72,
+          sand: 0.75,
+          frost: 0.04,
           pits: 14,
           sandColor: [0.9, 0.76, 0.54, 1.0],
-        },
-        this.rive
+        }
       );
     } else if (p < 0.51) {
       // Ato II + Impact Shot-4
       this.webgl.hide();
+      this.setActiveScene('scene-act2');
       this.applyPortfolioState(0);
 
       const p2 = clamp01((p - 0.30) / 0.14);
       const impactP = clamp01((p - 0.44) / 0.07);
-      this.setActiveScene('scene-act2', impactP > 0.05 ? ['scene-act3'] : []);
       this.mouseFrozen = impactP > 0.05;
       this.applyAct2State(p2, impactP);
     } else if (p < 0.60) {
-      // Transição WebGL Sandblast: Ato II -> Ato III (Areia cinza/fria)
+      // Sandblast II -> III (areia cinza fria, frost baixo para não gerar bloco cinza sólido)
       this.setActiveScene('scene-act2');
       this.setEmberPlaying(true);
       this.applyPortfolioState(0);
@@ -415,24 +497,23 @@ export class ScrollDirector {
         this.scenes.act3,
         t,
         {
-          sand: 0.75,
-          frost: 0.8,
+          sand: 0.72,
+          frost: 0.05,
           pits: 16,
           sandColor: [0.6, 0.6, 0.6, 1.0],
-        },
-        this.rive
+        }
       );
     } else if (p < 0.75) {
       // Ato III: Rack Focus Bilateral
       this.webgl.hide();
+      this.setActiveScene('scene-act3');
       this.setEmberPlaying(false);
       this.applyPortfolioState(0);
 
       const p3 = clamp01((p - 0.60) / 0.15);
-      this.setActiveScene('scene-act3', p3 > 0.45 ? ['scene-act4'] : []);
       this.applyAct3State(p3);
     } else if (p < 0.83) {
-      // Transição WebGL HeatShrink: Ato III -> Clímax (Shot-6 em fundo branco)
+      // HeatShrink: Ato III -> Clímax (Shot-6 em fundo branco)
       this.setActiveScene('scene-act3');
       this.setEmberPlaying(false);
       this.applyPortfolioState(0);
@@ -452,11 +533,10 @@ export class ScrollDirector {
           bead: 0.74,
           creases: 0.76,
           heat: 0.85,
-        },
-        this.rive
+        }
       );
     } else if (p < 0.86) {
-      // Clímax Shot-6 em repouso sobre o fundo 100% branco
+      // Clímax Shot-6 sobre branco puro
       this.webgl.hide();
       this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
@@ -465,7 +545,7 @@ export class ScrollDirector {
       const p4 = clamp01((p - 0.83) / 0.03);
       this.applyAct4State(p4);
     } else if (p < 0.93) {
-      // Ink Bleed Transition (refs/texture/ink.mp4): contamina o branco até #0A0B0E
+      // Ink Bleed Procedural (gotas grossas no canto superior esquerdo) -> #0A0B0E
       this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
       this.applyPortfolioState(0);
@@ -473,9 +553,9 @@ export class ScrollDirector {
 
       this.applyAct4State(1);
       const tInk = (p - 0.86) / 0.07;
-      this.webgl.renderInkBleed(this.scenes.act4, tInk, this.rive);
+      this.webgl.renderInkBleed(this.scenes.act4, tInk);
     } else {
-      // Portfólio emergindo das sombras no #0A0B0E
+      // Portfólio emergindo das sombras no #0A0B0E (sem vazamento do Shot-6)
       this.webgl.hide();
       this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
@@ -483,20 +563,47 @@ export class ScrollDirector {
       const pPort = clamp01((p - 0.93) / 0.07);
       this.applyPortfolioState(pPort);
     }
+
+    this.updateMouseParallax(this.kinetic.mouseX, this.kinetic.mouseY);
   }
 
+  /**
+   * Edge-Locked Parallax + Hover Stretch Natural:
+   * - BGs combinam scroll + mouse com clamp dentro da sangria (scale 1.22) e micro-stretch
+   * - Elementos ancorados em bordas nunca descolam da base ou da direita
+   */
   updateMouseParallax(mouseX, mouseY) {
     const activeId = this.currentActiveScene;
-    for (let i = 0; i < this.parallaxLayers.length; i++) {
-      const layer = this.parallaxLayers[i];
-      if (layer.sceneId !== activeId) continue;
+    const mx = this.mouseFrozen ? 0 : mouseX;
+    const my = this.mouseFrozen ? 0 : mouseY;
 
-      if (this.mouseFrozen) {
-        layer.el.style.transform = 'translate3d(0px, 0px, 0px)';
+    for (let i = 0; i < this.bgTargets.length; i++) {
+      const item = this.bgTargets[i];
+      if (item.sceneId !== activeId) continue;
+
+      const base = this.bgScroll[activeId] || { x: 0, y: 0, scale: 1.22 };
+      const tx = clamp(base.x + -mx * 2.4 * item.depth, -5.2, 5.2);
+      const ty = clamp(base.y + -my * 2.0 * item.depth, -4.4, 4.4);
+      const sx = base.scale + Math.abs(mx) * 0.018;
+      const sy = base.scale + Math.abs(my) * 0.018;
+
+      item.el.style.transform = `translate3d(${tx.toFixed(3)}%, ${ty.toFixed(3)}%, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+    }
+
+    for (let i = 0; i < this.edgeTargets.length; i++) {
+      const item = this.edgeTargets[i];
+      if (item.sceneId !== activeId) continue;
+
+      if (item.mode === 'bottom-right') {
+        // Shot-6: travado no canto inferior direito + topo, estica organicamente sem nunca abrir faixa branca
+        const stretch = 1.0 + Math.abs(mx) * 0.014 + Math.max(0, -my) * 0.012;
+        item.el.style.transform = `translate3d(0px, 0px, 0px) scale(${stretch.toFixed(4)})`;
       } else {
-        const tx = (-mouseX * 18 * layer.depth).toFixed(2);
-        const ty = (-mouseY * 11 * layer.depth).toFixed(2);
-        layer.el.style.transform = `translate3d(${tx}px, ${ty}px, 0px)`;
+        // Ancorado na base: deslocamento lateral sutil + leve estiramento vertical sem levantar do fundo
+        const tx = (-mx * 14 * item.depth).toFixed(2);
+        const sx = (1.0 + Math.abs(mx) * 0.01).toFixed(4);
+        const sy = (1.0 + Math.max(0, -my) * 0.016 * item.depth).toFixed(4);
+        item.el.style.transform = `translate3d(${tx}px, 0px, 0px) scale(${sx}, ${sy})`;
       }
     }
   }

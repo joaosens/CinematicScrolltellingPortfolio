@@ -1,7 +1,7 @@
 /**
  * Main Bootstrap — Cinemascope Full-Bleed Scrolltelling
- * Loop único requestAnimationFrame sincronizando KineticEngine (1.0 -> 2.5),
- * RiveController, GroundDust, WebGLTransitions e 2.5D Mouse Parallax.
+ * Aguarda o pré-rolamento acelerado dos 8 .riv sob a cortina #cinema-curtain
+ * e dirige o loop único requestAnimationFrame (KineticEngine, Rive, Dust, Mouse 2.5D).
  */
 
 import { KineticEngine } from './kineticEngine.js';
@@ -12,16 +12,13 @@ import { ScrollDirector } from './scrollDirector.js';
 
 async function bootstrap() {
   const kineticEngine = new KineticEngine();
-
   const riveController = new RiveController();
+
   const dustCanvas = document.getElementById('canvas-dust');
   const groundDust = dustCanvas ? new GroundDust(dustCanvas) : null;
 
   const webglCanvas = document.getElementById('webgl-transition');
-  const inkVideo = document.getElementById('ink-source-video');
-  if (inkVideo) inkVideo.load();
-
-  const webglTransitions = new WebGLTransitions(webglCanvas, inkVideo);
+  const webglTransitions = new WebGLTransitions(webglCanvas);
 
   const scrollDirector = new ScrollDirector({
     kineticEngine,
@@ -30,7 +27,6 @@ async function bootstrap() {
     webglTransitions,
   });
 
-  // Exposição controlada apenas para diagnóstico em runtime
   window.__CINEMA_DEBUG__ = {
     kineticEngine,
     riveController,
@@ -40,10 +36,15 @@ async function bootstrap() {
 
   scrollDirector.init();
 
-  // Carrega todos os .riv em paralelo sem travar o setup do ScrollTrigger
+  const curtain = document.getElementById('cinema-curtain');
+
+  // Pré-rola os 8 .riv a 8x sob a cortina para remover qualquer watermark "R I V E"
   riveController.init().then(() => {
     webglTransitions.invalidateCache();
     scrollDirector.applyProgress(scrollDirector.progress);
+    if (curtain) {
+      curtain.classList.add('is-hidden');
+    }
   });
 
   let lastTime = performance.now();
