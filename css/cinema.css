@@ -1,0 +1,664 @@
+/* ==========================================================================
+   CINEMASCOPE FULL-BLEED — PALCO FIXO 100VW × 100VH & 3 ATOS + CLÍMAX
+   ========================================================================== */
+
+#scroll-track {
+  position: relative;
+  width: 100%;
+  height: 1200vh;
+  background-color: var(--bg-void);
+}
+
+#cinema-stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-color: var(--bg-void);
+  z-index: 10;
+}
+
+/* Único <canvas> WebGL para Sandblast & Ink Bleed */
+#webgl-transition {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 500;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* ==========================================================================
+   CENAS FULL-BLEED (.scene) & OVERSCAN OBRIGATÓRIO (1.15 - 1.22)
+   ========================================================================== */
+
+/* Cenas Full-Bleed: mantêm opacity: 1 atrás da cena ativa (z-index: 10) para o worker Rive pintar sempre */
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  opacity: 1;
+  z-index: 1;
+  pointer-events: none;
+  background-color: var(--bg-void);
+}
+
+.scene.is-active {
+  opacity: 1;
+  z-index: 10;
+}
+
+.act-focus-target {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: filter, transform;
+}
+
+.scene__bg-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  will-change: transform;
+}
+
+/* Overscan 1.18 (118%) — garante sangria sem nunca revelar bordas ou distorcer */
+.scene__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  transform: translate3d(0, 0, 0) scale(1.18);
+  transform-origin: center center;
+  will-change: transform, filter;
+}
+
+.scene__char-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.rive-stage {
+  position: absolute;
+  will-change: transform;
+}
+
+.rive-stage canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.rive-stage__fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+.rive-stage.is-fallback .rive-stage__fallback {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   ATO I: INOCÊNCIA (Shot-1 Full-Bleed)
+   ========================================================================== */
+
+.scene--act1 {
+  background-color: #164e87;
+}
+
+.shot1-bg {
+  object-position: center 78%;
+  filter: brightness(1.06) saturate(1.05);
+}
+
+.shot1-character {
+  left: 50%;
+  bottom: -2%;
+  height: 56vh;
+  aspect-ratio: 1 / 1;
+  transform: translate3d(-50%, 0, 0);
+}
+
+/* Poeira sutil apenas nos últimos 20% inferiores da tela (chão) */
+.ground-dust-canvas {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 20vh;
+  opacity: 0.42;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Apenas UMA shot-2.png nítida (ZERO blur), caindo e cruzando o lado direito */
+.shot1-dandelion-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.shot1-dandelion {
+  position: absolute;
+  right: 12vw;
+  top: -28vh;
+  width: clamp(130px, 14vw, 230px);
+  filter: none;
+  will-change: transform;
+}
+
+.shot1-dandelion img {
+  width: 100%;
+  height: auto;
+}
+
+/* Micro sementes DENTRO do Shot-2, atrás do character (z: 3 < character z: 6) */
+.shot2-seeds-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  overflow: hidden;
+}
+
+.seed-cluster {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.seed-sprite {
+  position: absolute;
+  will-change: transform;
+}
+
+.seed-sprite img {
+  width: 100%;
+  height: auto;
+}
+
+.seed-cluster--1 { top: 14%; width: 110px; height: 70px; }
+.seed-cluster--1 .seed-sprite:nth-child(1) { width: 32px; left: 0;    top: 8px;  transform: rotate(22deg); }
+.seed-cluster--1 .seed-sprite:nth-child(2) { width: 26px; left: 42px; top: 26px; transform: rotate(-16deg); }
+.seed-cluster--1 .seed-sprite:nth-child(3) { width: 38px; left: 68px; top: -2px; transform: rotate(34deg); }
+
+.seed-cluster--2 { top: 44%; width: 98px; height: 60px; }
+.seed-cluster--2 .seed-sprite:nth-child(1) { width: 30px; left: 0;    top: 4px;  transform: rotate(-28deg); }
+.seed-cluster--2 .seed-sprite:nth-child(2) { width: 36px; left: 48px; top: 18px; transform: rotate(19deg); }
+
+.seed-cluster--3 { top: 72%; width: 108px; height: 64px; }
+.seed-cluster--3 .seed-sprite:nth-child(1) { width: 28px; left: 8px;  top: 0;    transform: rotate(38deg); }
+.seed-cluster--3 .seed-sprite:nth-child(2) { width: 44px; left: 52px; top: 14px; transform: rotate(-12deg); }
+
+.seed-cluster--4 { top: 28%; width: 82px; height: 54px; }
+.seed-cluster--4 .seed-sprite:nth-child(1) { width: 26px; left: 0;    top: 10px; transform: rotate(14deg); }
+.seed-cluster--4 .seed-sprite:nth-child(2) { width: 34px; left: 38px; top: 0;    transform: rotate(-32deg); }
+
+/* ==========================================================================
+   IMPACT PANELS (Shots 2 e 4) — ASSIMÉTRICOS + FOCUS PULL + THE SLAM + FRAME BREAK 3D
+   ========================================================================== */
+
+.impact-panel {
+  position: absolute;
+  aspect-ratio: 4 / 3;
+  z-index: 30;
+  overflow: visible;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Shot-2: centro vertical à esquerda em 1/3 da tela */
+.impact-panel--shot2 {
+  left: 33.3333%;
+  top: 50%;
+  width: min(58vh, 42vw);
+}
+
+/* Shot-4: canto superior direito em 2/3 da tela */
+.impact-panel--shot4 {
+  left: 66.6667%;
+  top: 34%;
+  width: min(56vh, 40vw);
+}
+
+.impact-panel__frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border: 8px solid var(--panel-border);
+  outline: 1px solid rgba(255, 255, 255, 0.1);
+  outline-offset: -9px;
+  box-shadow:
+    20px 22px 0px #000000,
+    -8px -8px 0px rgba(4, 5, 7, 0.9),
+    0 34px 85px rgba(0, 0, 0, 0.96);
+  background-color: #000000;
+  z-index: 2;
+}
+
+.impact-panel__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: translate3d(0, 0, 0) scale(1.16);
+  filter: blur(5px) brightness(0.95);
+}
+
+.impact-panel--shot4 .impact-panel__bg {
+  filter: blur(5px) contrast(1.18) saturate(1.22) brightness(0.88);
+}
+
+/* Frame Break 3D: z-index superior à borda; corta laterais/base e libera o topo (-38%) */
+.impact-panel__character-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  clip-path: inset(-40% 8px 8px 8px);
+}
+
+.impact-panel__character {
+  left: 50%;
+  bottom: 0;
+  height: 118%;
+  transform: translate3d(-50%, 0, 0);
+}
+
+.impact-panel__character--shot2 {
+  aspect-ratio: 1231 / 1278;
+}
+
+.impact-panel__character--shot4 {
+  aspect-ratio: 1 / 1;
+  height: 120%;
+}
+
+/* Ember direto via vídeo (refs/particle/ember.mp4) APENAS no Shot-4 */
+.impact-panel__ember-video {
+  position: absolute;
+  inset: -14% -4% 0 -4%;
+  width: 108%;
+  height: 114%;
+  object-fit: cover;
+  z-index: 8;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  filter: contrast(1.12) saturate(1.18);
+  clip-path: inset(0 8px 8px 8px);
+}
+
+/* ==========================================================================
+   ATO II: FÚRIA E REVOLTA (Shot-3 Full-Bleed & Sanduíche Z-Index)
+   ========================================================================== */
+
+.scene--act2 {
+  background-color: #160904;
+}
+
+.shot3-bg {
+  object-position: center 48%;
+  filter: contrast(1.14) saturate(1.2);
+}
+
+/* Z-Index 2 e Z-Index 5: Grupos de trigo shot-3(2).png atrás e na frente do character */
+.wheat-wind-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.wheat-wind-layer--back {
+  z-index: 2;
+  opacity: 0.85;
+}
+
+.wheat-wind-layer--front {
+  z-index: 5;
+}
+
+.wheat-drift-group {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.wheat-drift-stalk {
+  position: absolute;
+  will-change: transform;
+}
+
+.wheat-drift-stalk img {
+  width: 100%;
+  height: auto;
+}
+
+/* Grupos de trás (menores e mais suaves para profundidade) */
+.wheat-drift-group--b1 { top: 44vh; width: 220px; height: 260px; }
+.wheat-drift-group--b1 .wheat-drift-stalk:nth-child(1) { width: 92px;  left: 0;    top: 20px; transform: rotate(24deg); filter: brightness(0.75) blur(1.5px); }
+.wheat-drift-group--b1 .wheat-drift-stalk:nth-child(2) { width: 78px;  left: 88px; top: 0;    transform: rotate(34deg); filter: brightness(0.7) blur(2px); }
+
+.wheat-drift-group--b2 { top: 52vh; width: 200px; height: 240px; }
+.wheat-drift-group--b2 .wheat-drift-stalk:nth-child(1) { width: 84px;  left: 10px; top: 10px; transform: rotate(18deg); filter: brightness(0.78) blur(1.2px); }
+.wheat-drift-group--b2 .wheat-drift-stalk:nth-child(2) { width: 68px;  left: 92px; top: 36px; transform: rotate(28deg); filter: brightness(0.68) blur(2.2px); }
+
+/* Grupos frontais (maiores para paralaxe de espaço) */
+.wheat-drift-group--f1 { top: 46vh; width: 320px; height: 420px; }
+.wheat-drift-group--f1 .wheat-drift-stalk:nth-child(1) { width: 160px; left: 0;     top: 10px; transform: rotate(30deg); filter: blur(4px) contrast(1.15); }
+.wheat-drift-group--f1 .wheat-drift-stalk:nth-child(2) { width: 120px; left: 135px; top: 45px; transform: rotate(42deg); filter: blur(2.5px) contrast(1.15); }
+
+.wheat-drift-group--f2 { top: 58vh; width: 280px; height: 380px; }
+.wheat-drift-group--f2 .wheat-drift-stalk:nth-child(1) { width: 145px; left: 20px;  top: 0;    transform: rotate(22deg); filter: blur(5px) saturate(1.2); }
+
+/* Z-Index 3: Character (shot-3.riv apenas uma vez) */
+.shot3-character-wrap {
+  z-index: 3;
+}
+
+.shot3-character {
+  left: 48%;
+  bottom: -4%;
+  height: 78vh;
+  aspect-ratio: 993 / 1583;
+  transform: translate3d(-50%, 0, 0);
+}
+
+/* Z-Index 4: Trigo Overlay Rive (apenas um, na frente do character cobrindo metade do corpo) */
+.shot3-overlay-wrap {
+  z-index: 4;
+}
+
+.shot3-overlay-rive {
+  left: -4%;
+  bottom: -4%;
+  width: 108%;
+  height: 56vh;
+}
+
+/* ==========================================================================
+   ATO III: O VAZIO (Shot-5 — Rack Focus Bilateral + Tronco sem Blur Inicial)
+   ========================================================================== */
+
+.scene--act3 {
+  background-color: #120804;
+}
+
+/* Tudo que fica atrás do tronco compartilha o mesmo grupo de Rack Focus */
+.act3-backdrop-group {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  filter: blur(20px);
+  will-change: filter;
+}
+
+.shot5-bg {
+  object-position: center 54%;
+}
+
+.shot5-character-wrap {
+  z-index: 2;
+}
+
+.shot5-character {
+  left: 50%;
+  bottom: -3%;
+  height: 64vh;
+  aspect-ratio: 1536 / 1024;
+  transform: translate3d(-50%, 0, 0);
+}
+
+.shot5-overlay-wrap {
+  z-index: 3;
+}
+
+.shot5-overlay-rive {
+  left: -3%;
+  bottom: -2%;
+  width: 106%;
+  height: 54vh;
+}
+
+/* Folhas estáticas animadas varrendo da direita para a esquerda */
+.act3-leaves {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.leaf-group {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.leaf-item {
+  position: absolute;
+  will-change: transform;
+}
+
+.leaf-item img {
+  width: 100%;
+  height: auto;
+}
+
+.leaf-group--cluster3 { top: 18vh; width: 190px; height: 120px; }
+.leaf-group--cluster3 .leaf-item:nth-child(1) { width: 76px; left: 0;    top: 10px; transform: rotate(-22deg); }
+.leaf-group--cluster3 .leaf-item:nth-child(2) { width: 54px; left: 72px; top: 44px; transform: rotate(18deg); }
+.leaf-group--cluster3 .leaf-item:nth-child(3) { width: 92px; left: 98px; top: -6px; transform: rotate(-42deg); }
+
+.leaf-group--pairA { top: 48vh; width: 160px; height: 95px; }
+.leaf-group--pairA .leaf-item:nth-child(1) { width: 84px; left: 0;    top: 0;    transform: rotate(12deg); }
+.leaf-group--pairA .leaf-item:nth-child(2) { width: 50px; left: 76px; top: 38px; transform: rotate(-34deg); }
+
+.leaf-group--pairB { top: 72vh; width: 170px; height: 95px; }
+.leaf-group--pairB .leaf-item:nth-child(1) { width: 96px; left: 0;    top: 8px;  transform: rotate(-16deg); }
+.leaf-group--pairB .leaf-item:nth-child(2) { width: 58px; left: 92px; top: -4px; transform: rotate(28deg); }
+
+.leaf-group--solo1 { top: 32vh; width: 68px; height: 50px; }
+.leaf-group--solo1 .leaf-item { width: 68px; left: 0; top: 0; transform: rotate(-8deg); }
+
+.leaf-group--solo2 { top: 11vh; width: 112px; height: 78px; }
+.leaf-group--solo2 .leaf-item { width: 112px; left: 0; top: 0; transform: rotate(32deg); }
+
+/* Z-Index 5: Macro Trunk — 0 transparência em momento algum; inicia nítido (0px) e recebe o blur no Rack Focus bilateral */
+.act3-trunk-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 1;
+}
+
+.act3-macro-trunk {
+  position: absolute;
+  top: -6vh;
+  left: 24vw;
+  height: 114vh;
+  width: auto;
+  opacity: 1;
+  filter: blur(0px);
+  will-change: transform, filter;
+}
+
+/* ==========================================================================
+   CLÍMAX: SHOT-6 (Fundo 100% Branco, Sem Rabiscos de Vento)
+   ========================================================================== */
+
+.scene--act4 {
+  background-color: #FFFFFF;
+}
+
+.shot6-character-wrap {
+  z-index: 2;
+}
+
+.shot6-character {
+  right: 0;
+  bottom: 0;
+  height: 92vh;
+  aspect-ratio: 1536 / 1024;
+  transform: translate3d(0, 0, 0);
+}
+
+/* ==========================================================================
+   PORTFÓLIO EMERGENTE (#0A0B0E — Cards das Sombras)
+   ========================================================================== */
+
+.portfolio-section {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  background-color: var(--bg-void);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(24px, 4vw, 64px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  overflow-y: auto;
+}
+
+.portfolio-section.is-visible {
+  pointer-events: auto;
+}
+
+.portfolio-shell {
+  width: 100%;
+  max-width: 1180px;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(24px, 3vw, 42px);
+}
+
+.portfolio-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 20px;
+}
+
+.portfolio-header__title {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3.2vw, 2.85rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-light);
+}
+
+.portfolio-header__sub {
+  font-size: 0.88rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2.2vw, 28px);
+}
+
+.portfolio-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(22px, 2.5vw, 32px);
+  background: linear-gradient(155deg, #12151C 0%, #0C0E13 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  transform: translate3d(0, 70px, 0);
+  filter: blur(14px);
+  will-change: transform, filter, opacity;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.portfolio-card:hover {
+  border-color: rgba(229, 169, 94, 0.45);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.9);
+}
+
+.portfolio-card__tag {
+  font-size: 0.72rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--accent-warm);
+}
+
+.portfolio-card__title {
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 1.8vw, 1.45rem);
+  font-weight: 600;
+  color: var(--ink-light);
+  letter-spacing: 0.04em;
+}
+
+.portfolio-card__desc {
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+.portfolio-card__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.78rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-light);
+}
+
+@media (max-width: 840px) {
+  .impact-panel {
+    width: 78vw;
+  }
+
+  .portfolio-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,43 +1,69 @@
 /**
- * Bootstrap da Aplicação — Scrolltelling HQ Cinematográfico
- * Orquestra o RiveManager, os 3 sistemas de partículas (Canvas A, B, C)
- * e a coreografia GSAP + ScrollTrigger.
+ * Main Bootstrap — Cinemascope Full-Bleed Scrolltelling
+ * Loop único requestAnimationFrame sincronizando KineticEngine (1.0 -> 2.5),
+ * RiveController, GroundDust, WebGLTransitions e 2.5D Mouse Parallax.
  */
 
-import { RiveManager } from './riveManager.js';
-import { EarthParticles } from './particles/earthParticles.js';
-import { FireParticles } from './particles/fireParticles.js';
-import { WindSketchParticles } from './particles/windSketchParticles.js';
-import { initScrollChoreography } from './scrollChoreography.js';
+import { KineticEngine } from './kineticEngine.js';
+import { RiveController } from './riveController.js';
+import { GroundDust } from './particles/groundDust.js';
+import { WebGLTransitions } from './webglTransitions.js';
+import { ScrollDirector } from './scrollDirector.js';
 
-function bootstrap() {
-  // 1. Inicializa todas as animações .riv (characters + overlays do shot-3 e shot-5)
-  const riveManager = new RiveManager();
-  riveManager.init();
+async function bootstrap() {
+  const kineticEngine = new KineticEngine();
 
-  // 2. Inicializa os 3 sistemas de partículas HTML5 <canvas> separadamente
-  const earthCanvas = document.getElementById('canvas-earth');
-  const fireCanvas = document.getElementById('canvas-fire');
-  const windCanvas = document.getElementById('canvas-wind');
+  const riveController = new RiveController();
+  const dustCanvas = document.getElementById('canvas-dust');
+  const groundDust = dustCanvas ? new GroundDust(dustCanvas) : null;
 
-  const earthParticles = earthCanvas ? new EarthParticles(earthCanvas) : null;
-  const fireParticles = fireCanvas ? new FireParticles(fireCanvas) : null;
-  const windParticles = windCanvas ? new WindSketchParticles(windCanvas) : null;
+  const webglCanvas = document.getElementById('webgl-transition');
+  const inkVideo = document.getElementById('ink-source-video');
+  if (inkVideo) inkVideo.load();
 
-  earthParticles?.start();
-  fireParticles?.start();
-  windParticles?.start();
+  const webglTransitions = new WebGLTransitions(webglCanvas, inkVideo);
 
-  // 3. Inicializa a coreografia de ScrollTrigger
-  initScrollChoreography({
-    earthParticles,
-    fireParticles,
-    windParticles,
+  const scrollDirector = new ScrollDirector({
+    kineticEngine,
+    riveController,
+    groundDust,
+    webglTransitions,
   });
 
-  // Garante recálculo de pinagens após carregamento completo de imagens e fontes
+  // Exposição controlada apenas para diagnóstico em runtime
+  window.__CINEMA_DEBUG__ = {
+    kineticEngine,
+    riveController,
+    webglTransitions,
+    scrollDirector,
+  };
+
+  scrollDirector.init();
+
+  // Carrega todos os .riv em paralelo sem travar o setup do ScrollTrigger
+  riveController.init().then(() => {
+    webglTransitions.invalidateCache();
+    scrollDirector.applyProgress(scrollDirector.progress);
+  });
+
+  let lastTime = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+
+    const timeScale = kineticEngine.tick(dt);
+    riveController.tick(dt, timeScale);
+    groundDust?.tick(dt, timeScale);
+    scrollDirector.updateMouseParallax(kineticEngine.mouseX, kineticEngine.mouseY);
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+
   window.addEventListener('load', () => {
-    riveManager.resizeAll();
+    webglTransitions.resize();
     if (window.ScrollTrigger) {
       window.ScrollTrigger.refresh();
     }

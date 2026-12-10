@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
-  <title>Scrolltelling HQ — Inocência, Fúria e Redenção</title>
+  <title>Três Estações do Vento — Experiência Cinemascope</title>
 
-  <!-- Tipografia editorial discreta para legendas de capítulo -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -14,512 +13,378 @@
     rel="stylesheet"
   />
 
-  <!-- Stylesheets -->
   <link rel="stylesheet" href="css/reset.css" />
-  <link rel="stylesheet" href="css/layout.css" />
-  <link rel="stylesheet" href="css/phases.css" />
+  <link rel="stylesheet" href="css/cinema.css" />
 </head>
 <body>
-  <!-- Progresso global da narrativa -->
-  <div class="scroll-progress" aria-hidden="true">
-    <div class="scroll-progress__bar" id="scroll-progress-bar"></div>
-  </div>
+  <!-- Trilha invisível de scroll que dirige os 3 atos, transições WebGL e o clímax -->
+  <div id="scroll-track" aria-hidden="true"></div>
 
-  <!-- Navegação visual de atos -->
-  <aside class="chapter-hud" aria-label="Atos da história">
-    <span class="chapter-hud__dot is-active" data-chapter-dot="0" title="Ato I — Inocência"></span>
-    <span class="chapter-hud__dot" data-chapter-dot="1" title="Ato II — Fúria e Revolta"></span>
-    <span class="chapter-hud__dot" data-chapter-dot="2" title="Ato III — O Vazio"></span>
-    <span class="chapter-hud__dot" data-chapter-dot="3" title="Epílogo — A Redenção"></span>
-  </aside>
+  <!-- Palco Cinemascope fixo 100vw × 100vh -->
+  <main id="cinema-stage">
+    <!-- ==================================================================
+         ATO I: INOCÊNCIA (Shot-1 + Impact Panel Shot-2)
+         ================================================================== -->
+    <section class="scene scene--act1 is-active" id="scene-act1" aria-label="Ato I: Inocência">
+      <!-- Grupo que recebe o Focus Pull (blur 15px + brightness 0.3) no impacto -->
+      <div class="act-focus-target" id="act1-focus-target">
+        <div class="scene__bg-wrap" data-parallax-depth="1.0">
+          <img
+            class="scene__bg shot1-bg"
+            src="assets/images/background/shot-1.png"
+            alt="Horizonte ao amanhecer"
+            loading="eager"
+          />
+        </div>
 
-  <!-- Abertura editorial -->
-  <header class="story-intro">
-    <p class="story-intro__eyebrow">Graphic Novel Interativa • Scrolltelling Cinematográfico</p>
-    <h1 class="story-intro__title">Três Estações do Vento</h1>
-    <div class="story-intro__cue" aria-hidden="true">
-      <span>Role para iniciar</span>
-      <span class="story-intro__line"></span>
-    </div>
-  </header>
+        <!-- Character Rive centralizado (sujeito ao parallax da câmera) -->
+        <div class="scene__char-wrap" data-parallax-depth="0.45">
+          <div
+            class="rive-stage shot1-character"
+            data-rive-src="assets/rivs/character/shot-1.riv"
+            data-rive-artboard="Shot1"
+            data-rive-sm="WindStateMachine"
+            data-rive-anim="WindLoop"
+            data-rive-fit="contain"
+          >
+            <canvas aria-label="Criança sentada observando o horizonte"></canvas>
+          </div>
+        </div>
 
-  <main class="comic-canvas" id="comic-root">
-    <!-- ====================================================================
-         🎬 FASE 1: INOCÊNCIA (Amanhecer, Leveza, Velocidade)
-         ==================================================================== -->
-    <section
-      class="panel panel--phase-1"
-      id="phase-1"
-      data-chapter="0"
-      aria-label="Fase 1: Inocência"
-    >
-      <div class="panel__meta">
-        <span class="panel__phase-name">Ato I — Inocência</span>
-        <span>Amanhecer • 3160×1080</span>
+        <!-- Poeira sutil em Canvas: apenas nos últimos 20% inferiores -->
+        <canvas id="canvas-dust" class="ground-dust-canvas" aria-hidden="true"></canvas>
+
+        <!-- Apenas UMA shot-2.png nítida (ZERO blur) caindo pelo lado direito -->
+        <div class="shot1-dandelion-wrap" data-parallax-depth="1.3">
+          <div class="shot1-dandelion" id="shot1-dandelion">
+            <img src="assets/images/overlay/shot-2.png" alt="" aria-hidden="true" />
+          </div>
+        </div>
       </div>
 
-      <div class="panel__stage">
-        <!-- Quadro Principal (Shot-1): Ultrawide 3160x1080 -->
-        <article class="main-panel main-panel--ultrawide-3160" id="shot-1">
-          <!-- Z-Index 1: Background estático -->
-          <div class="layer layer--z1">
-            <img
-              class="layer__bg-img shot1-bg"
-              src="assets/images/background/shot-1.png"
-              alt="Horizonte ao amanhecer sob céu azul límpido"
-              loading="eager"
-            />
-          </div>
+      <!-- Impact Panel: Shot-2 (1/3 esquerda — The Slam + Frame Break 3D + Sementes atrás do character) -->
+      <article class="impact-panel impact-panel--shot2" id="impact-shot2" aria-label="Impacto: Sorriso de Inocência">
+        <div class="impact-panel__frame">
+          <img
+            class="impact-panel__bg"
+            src="assets/images/background/shot-2.png"
+            alt="Céu azul brilhante"
+            loading="eager"
+          />
 
-          <!-- Z-Index 2: Character (shot-1.riv centralizado) -->
-          <div class="layer layer--z2">
-            <div
-              class="rive-stage shot1-character"
-              data-rive-src="assets/rivs/character/shot-1.riv"
-              data-rive-artboard="Shot1"
-              data-rive-sm="WindStateMachine"
-              data-rive-anim="WindLoop"
-              data-rive-fit="contain"
-            >
-              <canvas aria-label="Personagem criança sentado de costas olhando o horizonte"></canvas>
-              <img
-                class="rive-stage__fallback"
-                src="assets/images/character/shot-1.png"
-                alt=""
-                aria-hidden="true"
-              />
+          <!-- Micro sementes de dandelion passam apenas atrás do character do Shot-2 -->
+          <div class="shot2-seeds-layer" id="shot2-seeds-layer" aria-hidden="true">
+            <div class="seed-cluster seed-cluster--1" data-wind-duration="4.6" data-wind-delay="0">
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
+            </div>
+            <div class="seed-cluster seed-cluster--2" data-wind-duration="5.4" data-wind-delay="-1.8">
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
+            </div>
+            <div class="seed-cluster seed-cluster--3" data-wind-duration="4.2" data-wind-delay="-3.1">
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
+            </div>
+            <div class="seed-cluster seed-cluster--4" data-wind-duration="6.1" data-wind-delay="-2.4">
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
+              <span class="seed-sprite"><img src="assets/images/overlay/shot-2(2).png" alt="" /></span>
             </div>
           </div>
-
-          <!-- Z-Index 3: Canvas A (Terra e Pedras) + Overlays Dandelion -->
-          <div class="layer layer--z3 dandelion-field">
-            <!-- Sistema de Partículas Canvas A -->
-            <canvas
-              id="canvas-earth"
-              class="layer__canvas-particles"
-              aria-hidden="true"
-            ></canvas>
-
-            <!-- Dandelions & Sementes instanciados e rotacionados (maiores FG com blur 8px) -->
-            <figure class="dandelion dandelion--fg dandelion--1" data-parallax-speed="1.35">
-              <img src="assets/images/overlay/shot-2.png" alt="" aria-hidden="true" />
-            </figure>
-            <figure class="dandelion dandelion--fg dandelion--2" data-parallax-speed="1.5">
-              <img src="assets/images/overlay/shot-2.png" alt="" aria-hidden="true" />
-            </figure>
-            <figure class="dandelion dandelion--fg dandelion--7" data-parallax-speed="1.25">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
-            <figure class="dandelion dandelion--fg dandelion--8" data-parallax-speed="1.42">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
-
-            <figure class="dandelion dandelion--mid dandelion--3" data-parallax-speed="0.85">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
-            <figure class="dandelion dandelion--mid dandelion--5" data-parallax-speed="0.78">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
-            <figure class="dandelion dandelion--mid dandelion--10" data-parallax-speed="0.92">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
-            <figure class="dandelion dandelion--mid dandelion--11" data-parallax-speed="0.72">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
-
-            <figure class="dandelion dandelion--far dandelion--4" data-parallax-speed="0.45">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
-            <figure class="dandelion dandelion--far dandelion--6" data-parallax-speed="0.52">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
-            <figure class="dandelion dandelion--far dandelion--9" data-parallax-speed="0.38">
-              <img src="assets/images/overlay/shot-2(2).png" alt="" aria-hidden="true" />
-            </figure>
+        </div>
+        <div class="impact-panel__character-wrap">
+          <div
+            class="rive-stage impact-panel__character impact-panel__character--shot2"
+            data-rive-src="assets/rivs/character/shot-2.riv"
+            data-rive-artboard="Shot2"
+            data-rive-sm="WindStateMachine"
+            data-rive-anim="WindLoop"
+            data-rive-fit="contain"
+          >
+            <canvas aria-label="Rosto sorridente da criança"></canvas>
           </div>
+        </div>
+      </article>
+    </section>
 
-          <!-- Alta iluminação de amanhecer -->
-          <div class="shot1-dawn-glow" aria-hidden="true"></div>
-        </article>
+    <!-- ==================================================================
+         ATO II: FÚRIA E REVOLTA (Shot-3 Sanduíche + Impact Panel Shot-4)
+         ================================================================== -->
+    <section class="scene scene--act2" id="scene-act2" aria-label="Ato II: Fúria e Revolta">
+      <div class="act-focus-target" id="act2-focus-target">
+        <!-- Z:1 BG Overscan -->
+        <div class="scene__bg-wrap" data-parallax-depth="1.0">
+          <img
+            class="scene__bg shot3-bg"
+            src="assets/images/background/shot-3.png"
+            alt="Colinas sob crepúsculo em chamas"
+            loading="eager"
+          />
+        </div>
 
-        <!-- Quadro Secundário (Shot-2): 4:3, desliza L->R sobrepondo o centro-esquerdo -->
-        <aside class="sub-panel sub-panel--shot2" id="shot-2" aria-label="Shot 2: Sorriso de Inocência">
-          <div class="layer layer--z1">
-            <img
-              class="layer__bg-img"
-              src="assets/images/background/shot-2.png"
-              alt="Céu azul brilhante com nuvens claras"
-              loading="eager"
-            />
+        <!-- Z:2 Trigo Fundo PNG (shot-3(2).png atrás do character ao vento) -->
+        <div class="wheat-wind-layer wheat-wind-layer--back" data-parallax-depth="0.5" aria-hidden="true">
+          <div class="wheat-drift-group wheat-drift-group--b1" data-wind-duration="4.6" data-wind-delay="0">
+            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
+            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
           </div>
-          <div class="layer layer--z2">
-            <div
-              class="rive-stage shot2-character"
-              data-rive-src="assets/rivs/character/shot-2.riv"
-              data-rive-artboard="Shot2"
-              data-rive-sm="WindStateMachine"
-              data-rive-anim="WindLoop"
-              data-rive-fit="contain"
-            >
-              <canvas aria-label="Rosto sorridente da criança ao vento"></canvas>
-              <img
-                class="rive-stage__fallback"
-                src="assets/images/character/shot-2.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
+          <div class="wheat-drift-group wheat-drift-group--b2" data-wind-duration="5.5" data-wind-delay="-2.2">
+            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
+            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
           </div>
-        </aside>
+        </div>
+
+        <!-- Z:3 Character (shot-3.riv apenas uma vez) -->
+        <div class="scene__char-wrap shot3-character-wrap" data-parallax-depth="0.65">
+          <div
+            class="rive-stage shot3-character"
+            data-rive-src="assets/rivs/character/shot-3.riv"
+            data-rive-artboard="Shot3"
+            data-rive-sm="WindStateMachine"
+            data-rive-anim="WindLoop"
+            data-rive-fit="contain"
+          >
+            <canvas aria-label="Guerreiro de costas com capa ao vento"></canvas>
+          </div>
+        </div>
+
+        <!-- Z:4 Trigo Overlay Rive (apenas um, na frente cobrindo metade do corpo do character) -->
+        <div class="scene__char-wrap shot3-overlay-wrap" data-parallax-depth="0.95">
+          <div
+            class="rive-stage shot3-overlay-rive"
+            data-rive-src="assets/rivs/overlay/shot-3.riv"
+            data-rive-artboard="OverlayShot3"
+            data-rive-sm="WindStateMachine"
+            data-rive-anim="WindLoop"
+            data-rive-fit="cover"
+          >
+            <canvas aria-label="Campo de trigo dourado balançando"></canvas>
+          </div>
+        </div>
+
+        <!-- Z:5 Trigo Frente PNG (shot-3(2).png acima do character ao vento) -->
+        <div class="wheat-wind-layer wheat-wind-layer--front" data-parallax-depth="1.35" aria-hidden="true">
+          <div class="wheat-drift-group wheat-drift-group--f1" data-wind-duration="3.8" data-wind-delay="-0.8">
+            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
+            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
+          </div>
+          <div class="wheat-drift-group wheat-drift-group--f2" data-wind-duration="4.3" data-wind-delay="-2.9">
+            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Impact Panel: Shot-4 (2/3 superior direito — The Slam + Frame Break 3D + ember.mp4) -->
+      <article class="impact-panel impact-panel--shot4" id="impact-shot4" aria-label="Impacto: Olhar de Fúria">
+        <div class="impact-panel__frame">
+          <img
+            class="impact-panel__bg"
+            src="assets/images/background/shot-4.png"
+            alt="Céu desfocado em brasas"
+            loading="eager"
+          />
+        </div>
+        <div class="impact-panel__character-wrap">
+          <div
+            class="rive-stage impact-panel__character impact-panel__character--shot4"
+            data-rive-src="assets/rivs/character/shot-4.riv"
+            data-rive-artboard="Shot4"
+            data-rive-sm="WindStateMachine"
+            data-rive-anim="WindLoop"
+            data-rive-fit="contain"
+          >
+            <canvas aria-label="Rosto furioso do guerreiro"></canvas>
+          </div>
+        </div>
+        <video
+          id="shot4-ember-video"
+          class="impact-panel__ember-video"
+          src="refs/particle/ember.mp4"
+          muted
+          loop
+          playsinline
+          preload="auto"
+          aria-hidden="true"
+        ></video>
+      </article>
+    </section>
+
+    <!-- ==================================================================
+         ATO III: O VAZIO (Shot-5 — Rack Focus Bilateral + Macro Trunk)
+         ================================================================== -->
+    <section class="scene scene--act3" id="scene-act3" aria-label="Ato III: O Vazio">
+      <!-- Grupo atrás do tronco: inicia em blur(20px) e vai até blur(0px) -->
+      <div class="act3-backdrop-group" id="act3-backdrop-group">
+        <div class="scene__bg-wrap" data-parallax-depth="0.9">
+          <img
+            class="scene__bg shot5-bg"
+            src="assets/images/background/shot-5.png"
+            alt="Sol poente sobre o mar"
+            loading="eager"
+          />
+        </div>
+
+        <div class="scene__char-wrap shot5-character-wrap" data-parallax-depth="0.45">
+          <div
+            class="rive-stage shot5-character"
+            data-rive-src="assets/rivs/character/shot-5.riv"
+            data-rive-artboard="Shot5"
+            data-rive-sm="WindBreathStateMachine"
+            data-rive-anim="WindAndHeavyBreath"
+            data-rive-fit="contain"
+          >
+            <canvas aria-label="Personagem curvado sobre a rocha"></canvas>
+          </div>
+        </div>
+
+        <div class="scene__char-wrap shot5-overlay-wrap" data-parallax-depth="0.75">
+          <div
+            class="rive-stage shot5-overlay-rive"
+            data-rive-src="assets/rivs/overlay/shot-5.riv"
+            data-rive-artboard="OverlayShot5"
+            data-rive-sm="WindStateMachine"
+            data-rive-anim="WindLoop"
+            data-rive-fit="cover"
+          >
+            <canvas aria-label="Grama dourada ao vento"></canvas>
+          </div>
+        </div>
+
+        <!-- Folhas estáticas varrendo da direita para a esquerda -->
+        <div class="act3-leaves" id="act3-leaves" aria-hidden="true">
+          <div class="leaf-group leaf-group--cluster3" data-wind-duration="6.8" data-wind-delay="0">
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+          </div>
+          <div class="leaf-group leaf-group--pairA" data-wind-duration="8.2" data-wind-delay="-2.2">
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+          </div>
+          <div class="leaf-group leaf-group--pairB" data-wind-duration="6.0" data-wind-delay="-4.0">
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+          </div>
+          <div class="leaf-group leaf-group--solo1" data-wind-duration="9.0" data-wind-delay="-1.1">
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+          </div>
+          <div class="leaf-group leaf-group--solo2" data-wind-duration="5.4" data-wind-delay="-3.2">
+            <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" /></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Macro Foreground: Tronco (0 transparência, inicia 0px blur -> adquire blur no Rack Focus bilateral) -->
+      <div class="act3-trunk-layer" data-parallax-depth="1.25">
+        <img
+          class="act3-macro-trunk"
+          id="act3-macro-trunk"
+          src="assets/images/overlay/shot-5(2).png"
+          alt=""
+          aria-hidden="true"
+        />
       </div>
     </section>
 
-    <!-- ====================================================================
-         🎬 FASE 2: FÚRIA E REVOLTA (Guerra, Agressividade)
-         ==================================================================== -->
-    <section
-      class="panel panel--phase-2"
-      id="phase-2"
-      data-chapter="1"
-      aria-label="Fase 2: Fúria e Revolta"
-    >
-      <div class="panel__meta">
-        <span class="panel__phase-name">Ato II — Fúria e Revolta</span>
-        <span>Guerra • 2560×1080</span>
-      </div>
-
-      <div class="panel__stage">
-        <!-- Quadro Principal (Shot-3): Ultrawide 2560x1080 -->
-        <article class="main-panel main-panel--ultrawide-2560" id="shot-3">
-          <!-- Z-Index 1: Background estático -->
-          <div class="layer layer--z1">
-            <img
-              class="layer__bg-img shot3-bg"
-              src="assets/images/background/shot-3.png"
-              alt="Colinas sob crepúsculo incendiado de laranja e sombras"
-              loading="eager"
-            />
-          </div>
-
-          <!-- Z-Index 2: Character (shot-3.riv de costas) -->
-          <div class="layer layer--z2">
-            <div
-              class="rive-stage shot3-character"
-              data-rive-src="assets/rivs/character/shot-3.riv"
-              data-rive-artboard="Shot3"
-              data-rive-sm="WindStateMachine"
-              data-rive-anim="WindLoop"
-              data-rive-fit="contain"
-            >
-              <canvas aria-label="Guerreiro de costas com capa esfarrapada ao vento"></canvas>
-              <img
-                class="rive-stage__fallback"
-                src="assets/images/character/shot-3.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          <!-- Z-Index 3: Overlay Animado (overlay/shot-3.riv - camada base do trigo) -->
-          <div class="layer layer--z3">
-            <div
-              class="rive-stage shot3-overlay-rive"
-              data-rive-src="assets/rivs/overlay/shot-3.riv"
-              data-rive-artboard="OverlayShot3"
-              data-rive-sm="WindStateMachine"
-              data-rive-anim="WindLoop"
-              data-rive-fit="cover"
-            >
-              <canvas aria-label="Campo de trigo dourado ondulando em rajadas fortes"></canvas>
-              <img
-                class="rive-stage__fallback"
-                src="assets/images/overlay/shot-3.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          <!-- Z-Index 4: Overlays - Wheat Field multiplicados (Grupos A, B e C) -->
-          <div class="layer layer--z4">
-            <!-- Grupo A: Fixo esquerdo (2 camadas sobrepostas para volume) -->
-            <div class="wheat-group wheat-group--a" id="wheat-group-a">
-              <img
-                class="wheat-layer--back"
-                src="assets/images/overlay/shot-3.png"
-                alt=""
-                aria-hidden="true"
-              />
-              <img
-                class="wheat-layer--front"
-                src="assets/images/overlay/shot-3.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-
-            <!-- Grupo B: Fixo direito (2 camadas sobrepostas para volume) -->
-            <div class="wheat-group wheat-group--b" id="wheat-group-b">
-              <img
-                class="wheat-layer--back"
-                src="assets/images/overlay/shot-3.png"
-                alt=""
-                aria-hidden="true"
-              />
-              <img
-                class="wheat-layer--front"
-                src="assets/images/overlay/shot-3.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-
-            <!-- Grupo C: Isolado no meio em primeiro plano, altíssimo desfoque, arrastado L->R -->
-            <div class="wheat-group wheat-group--c" id="wheat-group-c">
-              <img
-                class="wheat-stalk wheat-stalk--main"
-                src="assets/images/overlay/shot-3(2).png"
-                alt=""
-                aria-hidden="true"
-              />
-              <img
-                class="wheat-stalk wheat-stalk--twin"
-                src="assets/images/overlay/shot-3(2).png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          <!-- Grading quente de guerra -->
-          <div class="shot3-heat-grade" aria-hidden="true"></div>
-        </article>
-
-        <!-- Quadro Secundário (Shot-4): 4:3, surge de baixo para cima como um soco no canto superior direito -->
-        <aside class="sub-panel sub-panel--shot4" id="shot-4" aria-label="Shot 4: Olhar de Fúria">
-          <!-- Z-Index 1: Background -->
-          <div class="layer layer--z1">
-            <img
-              class="layer__bg-img shot4-bg"
-              src="assets/images/background/shot-4.png"
-              alt="Céu de guerra desfocado em chamas"
-              loading="eager"
-            />
-          </div>
-
-          <!-- Z-Index 2: Character (shot-4.riv) -->
-          <div class="layer layer--z2">
-            <div
-              class="rive-stage shot4-character"
-              data-rive-src="assets/rivs/character/shot-4.riv"
-              data-rive-artboard="Shot4"
-              data-rive-sm="WindStateMachine"
-              data-rive-anim="WindLoop"
-              data-rive-fit="contain"
-            >
-              <canvas aria-label="Rosto furioso e ferido do guerreiro"></canvas>
-              <img
-                class="rive-stage__fallback"
-                src="assets/images/character/shot-4.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          <!-- Z-Index 3: Sistema de Partículas Canvas B (Fogo: cinzas pretas + brasas #FF4500) -->
-          <div class="layer layer--z3">
-            <canvas
-              id="canvas-fire"
-              class="layer__canvas-particles"
-              aria-hidden="true"
-            ></canvas>
-          </div>
-        </aside>
-      </div>
-    </section>
-
-    <!-- ====================================================================
-         🎬 FASE 3A: O VAZIO E A REDENÇÃO — Shot-5 (Melancolia, Silêncio)
-         ==================================================================== -->
-    <section
-      class="panel panel--phase-3a"
-      id="phase-3a"
-      data-chapter="2"
-      aria-label="Fase 3: O Vazio"
-    >
-      <div class="panel__meta">
-        <span class="panel__phase-name">Ato III — O Vazio</span>
-        <span>Silêncio • 2560×1080</span>
-      </div>
-
-      <div class="panel__stage">
-        <!-- Quadro Principal A (Shot-5): Ultrawide 2560x1080. Sem quadro secundário. -->
-        <article class="main-panel main-panel--ultrawide-2560" id="shot-5">
-          <!-- Z-Index 1: Background estático -->
-          <div class="layer layer--z1">
-            <img
-              class="layer__bg-img shot5-bg"
-              src="assets/images/background/shot-5.png"
-              alt="Sol poente dourado sobre o mar calmo"
-              loading="eager"
-            />
-          </div>
-
-          <!-- Z-Index 2: Character (shot-5.riv posicionado a exatos 50% / 3/6 da largura) -->
-          <div class="layer layer--z2">
-            <div
-              class="rive-stage shot5-character"
-              data-rive-src="assets/rivs/character/shot-5.riv"
-              data-rive-artboard="Shot5"
-              data-rive-sm="WindBreathStateMachine"
-              data-rive-anim="WindAndHeavyBreath"
-              data-rive-fit="contain"
-            >
-              <canvas aria-label="Personagem curvado sobre a rocha respirando pesadamente"></canvas>
-              <img
-                class="rive-stage__fallback"
-                src="assets/images/character/shot-5.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          <!-- Z-Index 3: Overlay Animado (overlay/shot-5.riv sobre o personagem) -->
-          <div class="layer layer--z3">
-            <div
-              class="rive-stage shot5-overlay-rive"
-              data-rive-src="assets/rivs/overlay/shot-5.riv"
-              data-rive-artboard="OverlayShot5"
-              data-rive-sm="WindStateMachine"
-              data-rive-anim="WindLoop"
-              data-rive-fit="cover"
-            >
-              <canvas aria-label="Grama dourada balançando lentamente em primeiro plano"></canvas>
-              <img
-                class="rive-stage__fallback"
-                src="assets/images/overlay/shot-5.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          <!-- Z-Index 4: Overlays - Leaves (shot-5(3).png em 5 grupos: 1x3, 2x2, 2x1) -->
-          <div class="layer layer--z4 leaves-storm" id="leaves-storm">
-            <!-- Grupo 1: 3 folhas -->
-            <div class="leaf-group leaf-group--cluster3" data-leaf-duration="7.2" data-leaf-delay="0">
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-            </div>
-
-            <!-- Grupo 2: 2 folhas (Par A) -->
-            <div class="leaf-group leaf-group--pairA" data-leaf-duration="8.6" data-leaf-delay="-2.4">
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-            </div>
-
-            <!-- Grupo 3: 2 folhas (Par B) -->
-            <div class="leaf-group leaf-group--pairB" data-leaf-duration="6.4" data-leaf-delay="-4.1">
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-            </div>
-
-            <!-- Grupo 4: Folha isolada 1 -->
-            <div class="leaf-group leaf-group--solo1" data-leaf-duration="9.4" data-leaf-delay="-1.2">
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-            </div>
-
-            <!-- Grupo 5: Folha isolada 2 (macro/próxima da lente) -->
-            <div class="leaf-group leaf-group--solo2" data-leaf-duration="5.6" data-leaf-delay="-3.3">
-              <span class="leaf-item"><img src="assets/images/overlay/shot-5(3).png" alt="" aria-hidden="true" /></span>
-            </div>
-          </div>
-
-          <!-- Z-Index 5: Macro Trunk (shot-5(2).png, blur(12px), 33.3% -> 83.3%) -->
-          <div class="layer layer--z5 shot5-macro-trunk-layer">
-            <img
-              class="shot5-macro-trunk"
-              id="shot5-macro-trunk"
-              src="assets/images/overlay/shot-5(2).png"
-              alt=""
-              aria-hidden="true"
-            />
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <!-- ====================================================================
-         🎬 FASE 3B: CLÍMAX — Shot-6 (16:9, Fundo Preto, Vento 2D 12fps)
-         ==================================================================== -->
-    <section
-      class="panel panel--phase-3b"
-      id="phase-3b"
-      data-chapter="3"
-      aria-label="Fase 3 Clímax: A Redenção"
-    >
-      <div class="panel__meta">
-        <span class="panel__phase-name">Epílogo — A Redenção</span>
-        <span>Clímax • 16:9</span>
-      </div>
-
-      <div class="panel__stage">
-        <!-- Quadro Principal B (Shot-6): Formato 16:9, fundo preto -->
-        <article class="main-panel main-panel--climax-16x9" id="shot-6">
-          <!-- Z-Index 1: Fundo preto -->
-          <div class="layer layer--z1 shot6-void-bg"></div>
-
-          <!-- Z-Index 2: Sistema de Partículas Canvas C (Vento 2D 12fps atrás do personagem) -->
-          <div class="layer layer--z2">
-            <canvas
-              id="canvas-wind"
-              class="layer__canvas-particles"
-              aria-hidden="true"
-            ></canvas>
-          </div>
-
-          <!-- Z-Index 3: Character (shot-6.riv — rosto triste) -->
-          <div class="layer layer--z3">
-            <div
-              class="rive-stage shot6-character"
-              data-rive-src="assets/rivs/character/shot-6.riv"
-              data-rive-artboard="Shot6"
-              data-rive-sm="WindStateMachine"
-              data-rive-anim="WindLoop"
-              data-rive-fit="contain"
-            >
-              <canvas aria-label="Close-up do rosto melancólico em silêncio"></canvas>
-              <img
-                class="rive-stage__fallback"
-                src="assets/images/character/shot-6.png"
-                alt=""
-                aria-hidden="true"
-              />
-            </div>
-          </div>
-
-          <!-- Vinheta sutil cinematográfica -->
-          <div class="shot6-vignette" aria-hidden="true"></div>
-        </article>
+    <!-- ==================================================================
+         CLÍMAX: REDENÇÃO (Shot-6 — Fundo 100% Branco, Sem Rabiscos de Vento)
+         ================================================================== -->
+    <section class="scene scene--act4" id="scene-act4" aria-label="Clímax: Redenção">
+      <div class="scene__char-wrap shot6-character-wrap" data-parallax-depth="0.4">
+        <div
+          class="rive-stage shot6-character"
+          data-rive-src="assets/rivs/character/shot-6.riv"
+          data-rive-artboard="Shot6"
+          data-rive-sm="WindStateMachine"
+          data-rive-anim="WindLoop"
+          data-rive-fit="contain"
+        >
+          <canvas aria-label="Personagem de cabeça baixa em silêncio"></canvas>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="story-outro">
-    <p class="story-outro__quote">“Não existe inimigo algum.”</p>
-    <p class="story-outro__credit">Fim do Capítulo • HTML5 + GSAP ScrollTrigger + Rive + Canvas 2D</p>
-  </footer>
+  <!-- Único <canvas> WebGL sobreposto a tudo (desligado fora das transições) -->
+  <canvas id="webgl-transition" aria-hidden="true"></canvas>
 
-  <!-- Bibliotecas leves exigidas: GSAP + ScrollTrigger + Rive Canvas Runtime -->
+  <!-- Fonte de textura animada para o Ink Bleed -->
+  <video
+    id="ink-source-video"
+    src="refs/texture/ink.mp4"
+    muted
+    playsinline
+    preload="auto"
+    style="display: none"
+  ></video>
+
+  <!-- Portfólio emergente após o Ink Bleed engolir o Shot-6 para #0A0B0E -->
+  <section class="portfolio-section" id="portfolio-section" aria-label="Portfólio do Desenvolvedor">
+    <div class="portfolio-shell">
+      <header class="portfolio-header">
+        <h1 class="portfolio-header__title">Engenharia Criativa &amp; Sistemas Interativos</h1>
+        <span class="portfolio-header__sub">Trabalhos Selecionados</span>
+      </header>
+
+      <div class="portfolio-grid">
+        <article class="portfolio-card">
+          <span class="portfolio-card__tag">WebGL • Shaders • Scrolltelling</span>
+          <h2 class="portfolio-card__title">Motor Narrativo Cinemascope</h2>
+          <p class="portfolio-card__desc">
+            Pipeline híbrido com composição offscreen 2D, transições GLSL customizadas, Rive WASM e controle cinético de tempo guiado por scroll.
+          </p>
+          <div class="portfolio-card__footer">
+            <span>Vanilla JS / GLSL</span>
+            <span>Ver Estudo &rarr;</span>
+          </div>
+        </article>
+
+        <article class="portfolio-card">
+          <span class="portfolio-card__tag">Canvas 2D • Física em Tempo Real</span>
+          <h2 class="portfolio-card__title">Simulador Óptico de Partículas</h2>
+          <p class="portfolio-card__desc">
+            Emissores de brasas e poeira atmosférica com blending aditivo, rastro direcional de movimento e desaceleração por inércia orgânica.
+          </p>
+          <div class="portfolio-card__footer">
+            <span>HTML5 Canvas / Lerp</span>
+            <span>Ver Estudo &rarr;</span>
+          </div>
+        </article>
+
+        <article class="portfolio-card">
+          <span class="portfolio-card__tag">Rive RML • Rigging Procedural</span>
+          <h2 class="portfolio-card__title">Animação Vetorial &amp; Deformação</h2>
+          <p class="portfolio-card__desc">
+            Malhas alpha-traced e esqueletos de pêndulo com state machines desacopladas para resposta dinâmica à velocidade de navegação.
+          </p>
+          <div class="portfolio-card__footer">
+            <span>Rive Advanced / WASM</span>
+            <span>Ver Estudo &rarr;</span>
+          </div>
+        </article>
+
+        <article class="portfolio-card">
+          <span class="portfolio-card__tag">Arquitetura Front-End • Zero Framework</span>
+          <h2 class="portfolio-card__title">Interfaces de Alta Performance</h2>
+          <p class="portfolio-card__desc">
+            Engenharia enxuta focada em 60fps constantes, composição GPU com translate3d e direção de arte cinematográfica sem dependências pesadas.
+          </p>
+          <div class="portfolio-card__footer">
+            <span>GSAP / CSS3</span>
+            <span>Contato &rarr;</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- GSAP + ScrollTrigger + Rive Canvas Runtime -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
-  <script src="https://unpkg.com/@rive-app/canvas@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js"></script>
 
-  <!-- Aplicação Vanilla JS Modular -->
+  <!-- Aplicação ES Modules -->
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
