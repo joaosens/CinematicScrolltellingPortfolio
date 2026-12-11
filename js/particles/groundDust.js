@@ -1,3 +1,5 @@
+import { DEFAULT_ENV, getEffectiveDpr } from '../envConfig.js';
+
 /**
  * Canvas A — Ato I (#canvas-dust): Poeira sutil nos últimos 20% inferiores (chão)
  * Opacidade muito baixa, arrastada pelo vento da esquerda para a direita
@@ -5,12 +7,13 @@
  */
 
 export class GroundDust {
-  constructor(canvas) {
+  constructor(canvas, env = DEFAULT_ENV) {
     this.canvas = canvas;
+    this.env = env;
     this.ctx = canvas.getContext('2d');
     this.width = 0;
     this.height = 0;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = getEffectiveDpr(env);
     this.particles = [];
     this.active = true;
 
@@ -29,6 +32,7 @@ export class GroundDust {
   }
 
   resize() {
+    this.dpr = getEffectiveDpr(this.env);
     const rect = this.canvas.getBoundingClientRect();
     this.width = Math.max(1, rect.width);
     this.height = Math.max(1, rect.height);

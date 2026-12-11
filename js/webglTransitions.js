@@ -10,6 +10,7 @@
 
 import createTransition from 'https://esm.sh/gl-transition';
 import transitions from 'https://esm.sh/gl-transitions';
+import { DEFAULT_ENV, getEffectiveDpr } from './envConfig.js';
 
 const INK_VERT = `
 attribute vec2 a_pos;
@@ -49,7 +50,7 @@ float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
   mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 4; i++) {
     v += a * noise(p);
     p = rot * p * 2.04 + vec2(13.1, 7.7);
     a *= 0.5;
@@ -57,15 +58,36 @@ float fbm(vec2 p) {
   return v;
 }
 
-float dropMask(vec2 uvAsp, vec2 centerAsp, float radius, float thresholdBias, float warpNoise, float fiberNoise) {
+float smax(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(a, b, h) + k * h * (1.0 - h);
+}
+
+// Gota orgânica individual com contorno irregular natural de nanquim (sem recorte de grade)
+float naturalDroplet(vec2 uvAsp, vec2 centerAsp, float radius, float seed, float warpA, float warpB) {
   vec2 delta = uvAsp - centerAsp;
-  float dist = length(delta);
-  float angle = atan(delta.y, delta.x);
-  // Estrias capilares radiais simulando infiltração da tinta em fibras de papel
-  float radialTendrils = sin(angle * 14.0 + warpNoise * 6.5) * 0.032 +
-                         sin(angle * 29.0 - fiberNoise * 9.0) * 0.016;
-  float edge = dist - (warpNoise * 0.24 + fiberNoise * 0.09 + radialTendrils) + thresholdBias;
-  return smoothstep(radius, radius - 0.022, edge);
+  float rot = (hash21(vec2(seed, 3.1)) - 0.5) * 1.1;
+  float cs = cos(rot);
+  float sn = sin(rot);
+  vec2 d = vec2(delta.x * cs - delta.y * sn, delta.x * sn + delta.y * cs);
+
+  float stretchX = 1.04 + hash21(vec2(seed, 9.7)) * 0.34;
+  float stretchY = 0.82 + hash21(vec2(seed, 5.4)) * 0.24;
+  d.x *= stretchX;
+  d.y *= stretchY;
+
+  float ang = atan(d.y, d.x);
+  float dist = length(d);
+
+  float shapeMod =
+    0.105 * cos(ang * 2.0 + seed * 4.3) +
+    0.058 * sin(ang * 3.0 - seed * 2.7) +
+    0.028 * cos(ang * 5.0 + warpA * 5.4);
+
+  // Deformação proporcional ao raio para gotinhas pequenas manterem silhueta limpa e natural
+  float edgeWarp = (warpA * 0.055 + warpB * 0.024) * smoothstep(0.0, 0.22, radius + 0.02);
+  float organicDist = dist * (1.0 + shapeMod) - edgeWarp;
+  return smoothstep(radius + 0.012, radius - 0.008, organicDist);
 }
 
 void main() {
@@ -74,45 +96,55 @@ void main() {
   float p = clamp(u_progress, 0.0, 1.0);
   vec2 uvAsp = vec2(v_uv.x * u_aspect, v_uv.y);
 
-  // Domain-warping multi-oitava para manchas orgânicas de nanquim
-  vec2 q = vec2(fbm(uvAsp * 3.2), fbm(uvAsp * 3.2 + vec2(5.2, 1.3)));
-  float warpNoise = fbm(uvAsp * 4.4 + q * 2.1);
-  float fiberNoise = fbm(uvAsp * 14.0 - q * 1.4);
+  vec2 q = vec2(fbm(uvAsp * 4.2), fbm(uvAsp * 4.2 + vec2(4.7, 2.1)));
+  float warpA = fbm(uvAsp * 6.0 + q * 1.8);
+  float warpB = fbm(uvAsp * 14.0 - q * 1.1);
 
-  // Gotas grossas caindo/espalhando a partir do canto superior esquerdo (WebGL UV y=1 é topo)
-  float t1 = smoothstep(0.0, 0.92, p);
-  float t2 = smoothstep(0.08, 0.95, p);
-  float t3 = smoothstep(0.14, 0.98, p);
-  float t4 = smoothstep(0.22, 1.00, p);
+  float maxReach = max(u_aspect, 1.0) * 1.05;
+  float inkMask = 0.0;
 
-  float maxReach = max(u_aspect, 1.0) * 1.68;
+  // 22 gotinhas naturais de variados tamanhos caindo primeiro como respingos discretos
+  // e depois se espalhando lentamente de onde caíram até cobrir todos os extremos
+  for (int i = 0; i < 22; i++) {
+    float fi = float(i);
+    float seed = fi * 2.13 + 0.51;
+    float rx = hash21(vec2(fi * 3.17, 11.9));
+    float ry = hash21(vec2(fi * 7.43, 23.1));
+    float rSize = hash21(vec2(fi * 5.21, 31.7));
 
-  float m1 = dropMask(uvAsp, vec2(0.08 * u_aspect, 0.90), t1 * maxReach, 0.02, warpNoise, fiberNoise);
-  float m2 = dropMask(uvAsp, vec2(0.21 * u_aspect, 0.84), t2 * maxReach * 0.92, 0.03, warpNoise, fiberNoise);
-  float m3 = dropMask(uvAsp, vec2(0.05 * u_aspect, 0.72), t2 * maxReach * 0.88, 0.04, warpNoise, fiberNoise);
-  float m4 = dropMask(uvAsp, vec2(0.30 * u_aspect, 0.93), t3 * maxReach * 0.86, 0.03, warpNoise, fiberNoise);
-  float m5 = dropMask(uvAsp, vec2(0.16 * u_aspect, 0.64), t4 * maxReach * 0.96, 0.02, warpNoise, fiberNoise);
+    float spreadX = mix(0.05, 0.95, rx) * u_aspect;
+    float spreadY = fi < 8.0 ? mix(0.50, 0.94, ry) : mix(0.06, 0.94, ry);
 
-  // Respingos satélites que estouram perto das bordas das gotas maiores
-  float splatter = smoothstep(0.68, 0.75, fiberNoise + p * 0.34) *
-                   smoothstep(t1 * maxReach + 0.16, t1 * maxReach - 0.08, length(uvAsp - vec2(0.14 * u_aspect, 0.84)));
+    // Ordem escalonada (0.0 .. 0.42): gotinhas vão caindo aos poucos pela box
+    float spawnT = (fi / 22.0) * 0.38 + hash21(vec2(fi, 41.3)) * 0.05;
+    float localP = clamp((p - spawnT) / max(0.28, 0.94 - spawnT), 0.0, 1.0);
 
-  float inkMask = max(max(max(m1, m2), max(m3, m4)), max(m5, splatter));
-  inkMask *= smoothstep(0.0, 0.03, p);
+    // Fase 1: pingo pequeno natural (0.010..0.036). Fase 2: expansão progressiva (pow 2.35) para extremos
+    float dropInit = (0.010 + rSize * 0.026) * smoothstep(0.0, 0.16, localP);
+    float stainBloom = pow(localP, 2.35) * maxReach * (0.42 + rSize * 0.46);
+    float radius = dropInit + stainBloom;
+
+    if (localP > 0.001) {
+      float drop = naturalDroplet(uvAsp, vec2(spreadX, spreadY), radius, seed, warpA, warpB);
+      inkMask = smax(inkMask, drop, 0.045);
+    }
+  }
+
+  inkMask *= smoothstep(0.0, 0.02, p);
   inkMask = mix(inkMask, 1.0, smoothstep(0.92, 0.995, p));
 
-  // Leve escurecimento úmido na fronteira da gota antes da tinta sólida #0A0B0E
-  float wetRim = smoothstep(0.15, 0.55, inkMask) * (1.0 - smoothstep(0.60, 0.95, inkMask));
-  vec3 tintedScene = mix(sceneCol.rgb, sceneCol.rgb * 0.35, wetRim * 0.75);
-  vec3 outRgb = mix(tintedScene, u_voidColor, smoothstep(0.18, 0.78, inkMask));
+  float wetRim = smoothstep(0.10, 0.46, inkMask) * (1.0 - smoothstep(0.56, 0.94, inkMask));
+  vec3 tintedScene = mix(sceneCol.rgb, sceneCol.rgb * 0.45, wetRim * 0.65);
+  vec3 outRgb = mix(tintedScene, u_voidColor, smoothstep(0.22, 0.78, inkMask));
 
   gl_FragColor = vec4(outRgb, 1.0);
 }
 `;
 
 export class WebGLTransitions {
-  constructor(canvas) {
+  constructor(canvas, env = DEFAULT_ENV) {
     this.canvas = canvas;
+    this.env = env;
     this.gl = canvas.getContext('webgl', {
       alpha: true,
       premultipliedAlpha: false,
@@ -121,7 +153,7 @@ export class WebGLTransitions {
 
     this.width = 1;
     this.height = 1;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = getEffectiveDpr(env);
 
     this.fromCanvas = document.createElement('canvas');
     this.toCanvas = document.createElement('canvas');
@@ -131,7 +163,6 @@ export class WebGLTransitions {
     this.toCtx = this.toCanvas.getContext('2d');
     this.tempCtx = this.tempCanvas.getContext('2d');
 
-    this.sandblast = null;
     this.heatShrink = null;
     this.inkProgram = null;
     this.triBuffer = null;
@@ -163,14 +194,7 @@ export class WebGLTransitions {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    const sandblastDef = transitions.find((t) => t.name === 'Sandblast');
     const heatShrinkDef = transitions.find((t) => t.name === 'HeatShrink');
-
-    if (sandblastDef) {
-      this.sandblast = createTransition(gl, sandblastDef, { resizeMode: 'cover' });
-    } else {
-      console.warn('[WebGLTransitions] Shader Sandblast não encontrado em gl-transitions.');
-    }
 
     if (heatShrinkDef) {
       this.heatShrink = createTransition(gl, heatShrinkDef, { resizeMode: 'cover' });
@@ -259,7 +283,8 @@ export class WebGLTransitions {
   }
 
   resize() {
-    const w = window.innerWidth || 1;
+    this.dpr = Math.min(getEffectiveDpr(this.env), 1.0);
+    const w = document.documentElement.clientWidth || window.innerWidth || 1;
     const h = window.innerHeight || 1;
     this.width = w;
     this.height = h;
@@ -457,19 +482,20 @@ export class WebGLTransitions {
       ctx.restore();
     }
 
-    // 5. Vídeo ember.mp4 no Shot-4 (mix-blend-mode: screen)
+    // 5. Vídeo ember.mp4 no Shot-4 (mix-blend-mode: screen, suavizado nas bordas sem cortar cabeça)
     const emberVid = panelEl.querySelector('#shot4-ember-video');
     if (emberVid && emberVid.readyState >= 2) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(
-        fRect.left + border,
-        fRect.top,
-        Math.max(1, fRect.width - border * 2),
-        fRect.height - border
+        fRect.left - fRect.width * 0.04,
+        fRect.top - fRect.height * 0.22,
+        fRect.width * 1.08,
+        fRect.height * 1.24
       );
       ctx.clip();
       ctx.globalCompositeOperation = 'screen';
+      ctx.filter = 'brightness(0.88) contrast(1.28) saturate(1.18)';
       this.drawMediaElement(ctx, emberVid, getComputedStyle(emberVid));
       ctx.restore();
     }
@@ -559,7 +585,7 @@ export class WebGLTransitions {
 
   renderGlTransition(kind, key, fromScene, toScene, progress, params) {
     const gl = this.gl;
-    const runner = kind === 'heatShrink' ? this.heatShrink : this.sandblast;
+    const runner = kind === 'heatShrink' ? this.heatShrink : null;
     if (!gl || !runner) return;
 
     this.show();

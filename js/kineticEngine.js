@@ -1,17 +1,17 @@
-/**
- * KineticEngine — Kinetic Time-Scaling (calibrado para 3200vh) + 2.5D Mouse Tracker
- * Converte a velocidade do ScrollTrigger em um multiplicador suave [1.0, 2.5]
- * com inércia orgânica (Lerp exponencial) para dirigir Rive, Canvas, GSAP e Vídeo.
- */
+import { DEFAULT_ENV } from './envConfig.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export class KineticEngine {
-  constructor() {
-    this.timeScale = 1.0;
-    this.targetTimeScale = 1.0;
-    this.minScale = 1.0;
-    this.maxScale = 2.5;
+  constructor(env = DEFAULT_ENV) {
+    this.env = env;
+    this.timeScale = Number(env.KINETIC_MIN_SCALE) || 1.0;
+    this.targetTimeScale = this.timeScale;
+    this.minScale = Number(env.KINETIC_MIN_SCALE) || 1.0;
+    this.maxScale = Number(env.KINETIC_MAX_SCALE) || 5.5;
+    this.velocityDivisor = Math.max(80, Number(env.KINETIC_VELOCITY_DIVISOR) || 420);
+    this.attackRate = Math.max(1, Number(env.KINETIC_ATTACK_RATE) || 12.0);
+    this.decayRate = Math.max(0.5, Number(env.KINETIC_DECAY_RATE) || 3.2);
     this.lastVelocityTime = 0;
 
     // Mouse 2.5D normalizado [-1, 1]
@@ -28,6 +28,7 @@ export class KineticEngine {
   }
 
   onPointerMove(event) {
+    if (event.pointerType === 'touch') return;
     const w = window.innerWidth || 1;
     const h = window.innerHeight || 1;
     this.targetMouseX = clamp((event.clientX / w - 0.5) * 2, -1, 1);
@@ -39,7 +40,8 @@ export class KineticEngine {
     if (speed > 2) {
       this.lastVelocityTime = performance.now();
     }
-    const mapped = 1.0 + (speed / 2200) * 1.5;
+    const ratio = speed / this.velocityDivisor;
+    const mapped = this.minScale + Math.pow(ratio, 0.85) * (this.maxScale - this.minScale);
     this.targetTimeScale = clamp(mapped, this.minScale, this.maxScale);
   }
 
@@ -59,8 +61,8 @@ export class KineticEngine {
       this.targetTimeScale = this.minScale;
     }
 
-    // Lerp exponencial assimétrico: sobe rápido, desacelera com inércia orgânica
-    const rate = this.targetTimeScale > this.timeScale ? 8.0 : 2.8;
+    // Lerp exponencial assimétrico: resposta rápida no scroll e retorno suave com inércia
+    const rate = this.targetTimeScale > this.timeScale ? this.attackRate : this.decayRate;
     const alpha = 1 - Math.exp(-rate * safeDt);
     this.timeScale = clamp(
       this.timeScale + (this.targetTimeScale - this.timeScale) * alpha,
@@ -76,10 +78,11 @@ export class KineticEngine {
       this.windTweens[i].timeScale(this.timeScale);
     }
 
+    const cappedVideoRate = Math.min(this.timeScale, 4.0);
     for (let i = 0; i < this.videos.length; i++) {
       const video = this.videos[i];
-      if (!video.paused && Math.abs(video.playbackRate - this.timeScale) > 0.02) {
-        video.playbackRate = this.timeScale;
+      if (!video.paused && Math.abs(video.playbackRate - cappedVideoRate) > 0.04) {
+        video.playbackRate = cappedVideoRate;
       }
     }
 

@@ -40,8 +40,8 @@
           />
         </div>
 
-        <!-- Character Rive centralizado, ancorado na base -->
-        <div class="scene__char-wrap shot1-char-wrap" data-edge-parallax="bottom" data-parallax-depth="0.45">
+        <!-- Character Rive centralizado, ancorado na base (100% estático na cena) -->
+        <div class="scene__char-wrap shot1-char-wrap">
           <div
             class="rive-stage shot1-character"
             data-rive-src="assets/rivs/character/shot-1.riv"
@@ -57,10 +57,10 @@
         <!-- Poeira sutil em Canvas: apenas nos últimos 20% inferiores -->
         <canvas id="canvas-dust" class="ground-dust-canvas" aria-hidden="true"></canvas>
 
-        <!-- Apenas UMA shot-2.png nítida (ZERO blur) caindo pelo lado direito -->
+        <!-- Única dandelion (shot-1.png) nítida (ZERO blur), fora da tela inicialmente -->
         <div class="shot1-dandelion-wrap" id="shot1-dandelion-wrap">
           <div class="shot1-dandelion" id="shot1-dandelion">
-            <img src="assets/images/overlay/shot-2.png" alt="" aria-hidden="true" />
+            <img src="assets/images/overlay/shot-1.png" alt="" aria-hidden="true" />
           </div>
         </div>
       </div>
@@ -127,19 +127,10 @@
           />
         </div>
 
-        <!-- Z:2 Trigo Fundo PNG (shot-3(2).png horizontal: caule esquerda -> espiga direita) -->
-        <div class="wheat-wind-layer wheat-wind-layer--back" id="wheat-layer-back" aria-hidden="true">
-          <div class="wheat-drift-group wheat-drift-group--b1" data-wind-duration="4.6" data-wind-delay="0">
-            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
-            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
-          </div>
-          <div class="wheat-drift-group wheat-drift-group--b2" data-wind-duration="5.5" data-wind-delay="-2.2">
-            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
-            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
-          </div>
-        </div>
+        <!-- Z:2 Trigo Fundo via Canvas 2D instanciando overlay/shot-3(2).riv (acima do campo base) -->
+        <canvas id="canvas-wheat-back" class="wheat-riv-canvas wheat-riv-canvas--back" aria-hidden="true"></canvas>
 
-        <!-- Z:3 Character (shot-3.riv apenas uma vez, com folga superior contra corte) -->
+        <!-- Z:3 Character (shot-3.riv apenas uma vez, mais baixo preenchendo ~1/3 inferior) -->
         <div class="scene__char-wrap shot3-character-wrap" data-edge-parallax="bottom" data-parallax-depth="0.55">
           <div
             class="rive-stage shot3-character"
@@ -153,7 +144,7 @@
           </div>
         </div>
 
-        <!-- Z:4 Trigo Overlay Rive (apenas um, na frente cobrindo metade do corpo) -->
+        <!-- Z:4 Trigo Overlay Rive (caixa ampliada para zero cortes nos frames) -->
         <div class="scene__char-wrap shot3-overlay-wrap" data-edge-parallax="bottom" data-parallax-depth="0.85">
           <div
             class="rive-stage shot3-overlay-rive"
@@ -161,21 +152,28 @@
             data-rive-artboard="OverlayShot3"
             data-rive-sm="WindStateMachine"
             data-rive-anim="WindLoop"
-            data-rive-fit="cover"
+            data-rive-fit="fitWidth"
+            data-rive-align="bottomCenter"
           >
             <canvas aria-label="Campo de trigo dourado balançando"></canvas>
           </div>
         </div>
 
-        <!-- Z:5 Trigo Frente PNG (shot-3(2).png horizontal acima do character) -->
-        <div class="wheat-wind-layer wheat-wind-layer--front" id="wheat-layer-front" aria-hidden="true">
-          <div class="wheat-drift-group wheat-drift-group--f1" data-wind-duration="3.8" data-wind-delay="-0.8">
-            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
-            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
-          </div>
-          <div class="wheat-drift-group wheat-drift-group--f2" data-wind-duration="4.3" data-wind-delay="-2.9">
-            <span class="wheat-drift-stalk"><img src="assets/images/overlay/shot-3(2).png" alt="" /></span>
-          </div>
+        <!-- Z:5 Trigo Frente via Canvas 2D (overlay/shot-3(2).riv em tamanhos variados) -->
+        <canvas id="canvas-wheat-front" class="wheat-riv-canvas wheat-riv-canvas--front" aria-hidden="true"></canvas>
+
+        <!-- Única fonte Rive para os trigos dobrando ao vento (shot-3(2).riv) -->
+        <div
+          id="shot3-stalk-source"
+          class="rive-stage shot3-stalk-source"
+          data-rive-src="assets/rivs/overlay/shot-3(2).riv"
+          data-rive-artboard="OverlayShot3Stalk"
+          data-rive-sm="WindStateMachine"
+          data-rive-anim="WindLoop"
+          data-rive-fit="contain"
+          aria-hidden="true"
+        >
+          <canvas aria-hidden="true"></canvas>
         </div>
       </div>
 
@@ -311,7 +309,30 @@
     </section>
   </main>
 
-  <!-- Único <canvas> WebGL sobreposto a tudo (desligado fora das transições) -->
+  <!-- Transições em vídeo com mix-blend-mode: screen + áudio (Ato I -> II e II -> III) -->
+  <div id="transition-layer-ato1" class="video-transition-layer" aria-hidden="true">
+    <video
+      id="transition-video-ato1"
+      class="video-transition-media"
+      src="refs/transition/ato1.mp4"
+      playsinline
+      preload="auto"
+      muted
+    ></video>
+  </div>
+
+  <div id="transition-layer-ato2" class="video-transition-layer" aria-hidden="true">
+    <video
+      id="transition-video-ato2"
+      class="video-transition-media"
+      src="refs/transition/ato2.mp4"
+      playsinline
+      preload="auto"
+      muted
+    ></video>
+  </div>
+
+  <!-- Único <canvas> WebGL para HeatShrink (Ato III -> Clímax) e Ink Bleed (Shot-6 -> Portfólio) -->
   <canvas id="webgl-transition" aria-hidden="true"></canvas>
 
   <!-- Portfólio emergente após o Ink Bleed engolir o Shot-6 para #0A0B0E -->

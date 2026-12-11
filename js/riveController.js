@@ -6,14 +6,19 @@
  *   eliminando 100% a watermark inicial "R I V E".
  */
 
+import { DEFAULT_ENV } from './envConfig.js';
+
 export class RiveController {
-  constructor() {
+  constructor(env = DEFAULT_ENV) {
+    this.env = env;
     this.entries = [];
     this.activeSceneIds = new Set(['scene-act1']);
     this.timeScale = 1.0;
     this.isWarmingUp = true;
-    this.warmupSpeed = 8.0;
+    this.warmupSpeed = 14.0;
     this.resizeObserver = null;
+    this._resizeRaf = 0;
+    this._pendingResize = new Set();
   }
 
   async init() {
@@ -34,20 +39,31 @@ export class RiveController {
       for (const item of items) {
         const entry = this.entries.find((e) => e.canvas === item.target);
         if (!entry || !entry.loaded || !entry.instance) continue;
+        this._pendingResize.add(entry);
+      }
 
-        const dpr = window.devicePixelRatio || 1;
-        const rect = entry.canvas.getBoundingClientRect();
-        const targetW = Math.max(1, Math.round(rect.width * dpr));
-        const targetH = Math.max(1, Math.round(rect.height * dpr));
-
-        if (entry.canvas.width !== targetW || entry.canvas.height !== targetH) {
-          entry.instance.resizeDrawingSurfaceToCanvas();
-        }
+      if (!this._resizeRaf && this._pendingResize.size > 0) {
+        this._resizeRaf = requestAnimationFrame(() => {
+          this._resizeRaf = 0;
+          this._pendingResize.forEach((entry) => {
+            if (!entry.loaded || !entry.instance) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = entry.canvas.getBoundingClientRect();
+            const targetW = Math.max(1, Math.round(rect.width * dpr));
+            const targetH = Math.max(1, Math.round(rect.height * dpr));
+            if (entry.canvas.width !== targetW || entry.canvas.height !== targetH) {
+              entry.instance.resizeDrawingSurfaceToCanvas();
+            }
+          });
+          this._pendingResize.clear();
+        });
       }
     });
 
     await Promise.all(stages.map((stage) => this.mountStage(stage, RiveLib)));
+    await this.warmupAllScenes();
     this.isWarmingUp = false;
+    this.syncPlaybackStates();
   }
 
   resolveFit(RiveLib, fitKey) {
@@ -78,18 +94,51 @@ export class RiveController {
     }
   }
 
-  waitForWarmup(entry, minVirtualSeconds = 3.2, maxWaitMs = 2500) {
-    return new Promise((resolve) => {
-      const start = performance.now();
-      const check = () => {
-        if (entry.virtualTime >= minVirtualSeconds || performance.now() - start >= maxWaitMs) {
-          resolve();
-          return;
-        }
-        requestAnimationFrame(check);
-      };
-      requestAnimationFrame(check);
+  async warmupAllScenes() {
+    // Ciclo rápido sob a cortina #cinema-curtain (z-index: 900) para garantir que cada cena
+    // avance >= 3.3s reais de rAF e limpe 100% a watermark R I V E antes da primeira exibição.
+    const panels = [
+      document.getElementById('impact-shot2'),
+      document.getElementById('impact-shot4'),
+    ].filter(Boolean);
+
+    panels.forEach((p) => {
+      p.style.visibility = 'visible';
+      p.style.opacity = '1';
     });
+
+    const sceneEls = Array.from(document.querySelectorAll('.scene'));
+    const order = ['scene-act4', 'scene-act3', 'scene-act2', 'scene-act1'];
+
+    for (let i = 0; i < order.length; i++) {
+      const sceneId = order[i];
+      sceneEls.forEach((el) => el.classList.toggle('is-active', el.id === sceneId));
+      const sceneEntries = this.entries.filter((e) => e.loaded && e.sceneId === sceneId);
+      if (!sceneEntries.length) continue;
+
+      await new Promise((resolve) => {
+        const start = performance.now();
+        const check = () => {
+          const allDone = sceneEntries.every((e) => e.virtualTime >= 3.3);
+          if (allDone || performance.now() - start >= 1600) {
+            resolve();
+            return;
+          }
+          requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      });
+    }
+
+    panels.forEach((p) => {
+      p.style.opacity = '0';
+      p.style.visibility = 'hidden';
+    });
+    sceneEls.forEach((el) => el.classList.toggle('is-active', el.id === 'scene-act1'));
+  }
+
+  waitForWarmup(_entry) {
+    return Promise.resolve();
   }
 
   mountStage(stage, RiveLib) {
@@ -137,10 +186,15 @@ export class RiveController {
             if (typeof riveInstance.advanceAndReportChanges === 'function') {
               const origAdvance = riveInstance.advanceAndReportChanges.bind(riveInstance);
               riveInstance.advanceAndReportChanges = (elapsedTime, time) => {
-                const mult = this.isWarmingUp ? this.warmupSpeed : this.timeScale;
+                const needsFastSkip = entry.virtualTime < 3.2;
+                const mult = (this.isWarmingUp || needsFastSkip) ? this.warmupSpeed : this.timeScale;
                 const safeElapsed = Math.min(0.05, Math.max(0, elapsedTime));
                 const res = origAdvance(safeElapsed * mult, time);
                 entry.virtualTime += safeElapsed * mult;
+                if (!this.isWarmingUp && entry.virtualTime >= 3.2 && !entry.isPaused && entry.sceneId && !this.activeSceneIds.has(entry.sceneId)) {
+                  riveInstance.pause();
+                  entry.isPaused = true;
+                }
                 return res;
               };
             }
@@ -161,6 +215,8 @@ export class RiveController {
         });
 
         entry.instance = riveInstance;
+        entry.playTarget = stateMachine || animations || null;
+        entry.isPaused = false;
         this.entries.push(entry);
       } catch (err) {
         console.warn(`[RiveController] Erro ao instanciar ${src}:`, err);
@@ -169,8 +225,32 @@ export class RiveController {
     });
   }
 
+  syncPlaybackStates() {
+    // Nunca pausar antes do pré-aquecimento ou antes de vencer os 3.2s da watermark
+    if (this.isWarmingUp) return;
+
+    for (let i = 0; i < this.entries.length; i++) {
+      const entry = this.entries[i];
+      if (!entry.loaded || !entry.instance) continue;
+
+      const shouldPlay = !entry.sceneId || this.activeSceneIds.has(entry.sceneId) || entry.virtualTime < 3.2;
+      if (shouldPlay && entry.isPaused) {
+        if (entry.playTarget) {
+          entry.instance.play(entry.playTarget);
+        } else {
+          entry.instance.play();
+        }
+        entry.isPaused = false;
+      } else if (!shouldPlay && !entry.isPaused) {
+        entry.instance.pause();
+        entry.isPaused = true;
+      }
+    }
+  }
+
   setActiveScenes(sceneIds) {
     this.activeSceneIds = new Set(sceneIds);
+    this.syncPlaybackStates();
   }
 
   tick(_rawDt, timeScale = 1.0) {
