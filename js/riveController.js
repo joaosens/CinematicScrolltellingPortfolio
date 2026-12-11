@@ -15,7 +15,7 @@ export class RiveController {
     this.activeSceneIds = new Set(['scene-act1']);
     this.timeScale = 1.0;
     this.isWarmingUp = true;
-    this.warmupSpeed = 14.0;
+    this.warmupSpeed = 6.0;
     this.resizeObserver = null;
     this._resizeRaf = 0;
     this._pendingResize = new Set();
@@ -119,8 +119,8 @@ export class RiveController {
       await new Promise((resolve) => {
         const start = performance.now();
         const check = () => {
-          const allDone = sceneEntries.every((e) => e.virtualTime >= 3.3);
-          if (allDone || performance.now() - start >= 1600) {
+          const allDone = sceneEntries.every((e) => e.virtualTime >= 3.6 && e.realPlayMs >= 700);
+          if (allDone || performance.now() - start >= 2200) {
             resolve();
             return;
           }
@@ -165,6 +165,7 @@ export class RiveController {
         instance: null,
         loaded: false,
         virtualTime: 0,
+        realPlayMs: 0,
       };
 
       try {
@@ -186,12 +187,21 @@ export class RiveController {
             if (typeof riveInstance.advanceAndReportChanges === 'function') {
               const origAdvance = riveInstance.advanceAndReportChanges.bind(riveInstance);
               riveInstance.advanceAndReportChanges = (elapsedTime, time) => {
-                const needsFastSkip = entry.virtualTime < 3.2;
-                const mult = (this.isWarmingUp || needsFastSkip) ? this.warmupSpeed : this.timeScale;
+                const readyToPause = entry.virtualTime >= 3.6 && entry.realPlayMs >= 700;
+                const mult = this.isWarmingUp || !readyToPause ? this.warmupSpeed : this.timeScale;
                 const safeElapsed = Math.min(0.05, Math.max(0, elapsedTime));
-                const res = origAdvance(safeElapsed * mult, time);
-                entry.virtualTime += safeElapsed * mult;
-                if (!this.isWarmingUp && entry.virtualTime >= 3.2 && !entry.isPaused && entry.sceneId && !this.activeSceneIds.has(entry.sceneId)) {
+                const step = safeElapsed * mult;
+                const res = origAdvance(step, time);
+                entry.virtualTime += Math.min(0.06, step);
+                entry.realPlayMs += safeElapsed * 1000;
+                if (
+                  !this.isWarmingUp &&
+                  entry.virtualTime >= 3.6 &&
+                  entry.realPlayMs >= 700 &&
+                  !entry.isPaused &&
+                  entry.sceneId &&
+                  !this.activeSceneIds.has(entry.sceneId)
+                ) {
                   riveInstance.pause();
                   entry.isPaused = true;
                 }
@@ -226,20 +236,17 @@ export class RiveController {
   }
 
   syncPlaybackStates() {
-    // Nunca pausar antes do pré-aquecimento ou antes de vencer os 3.2s da watermark
+    // Nunca pausar antes do pré-aquecimento ou antes de vencer a watermark R I V E
     if (this.isWarmingUp) return;
 
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i];
       if (!entry.loaded || !entry.instance) continue;
 
-      const shouldPlay = !entry.sceneId || this.activeSceneIds.has(entry.sceneId) || entry.virtualTime < 3.2;
+      const readyToPause = entry.virtualTime >= 3.6 && entry.realPlayMs >= 700;
+      const shouldPlay = !entry.sceneId || this.activeSceneIds.has(entry.sceneId) || !readyToPause;
       if (shouldPlay && entry.isPaused) {
-        if (entry.playTarget) {
-          entry.instance.play(entry.playTarget);
-        } else {
-          entry.instance.play();
-        }
+        entry.instance.play();
         entry.isPaused = false;
       } else if (!shouldPlay && !entry.isPaused) {
         entry.instance.pause();

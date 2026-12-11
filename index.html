@@ -247,7 +247,8 @@
             data-rive-artboard="OverlayShot5"
             data-rive-sm="WindStateMachine"
             data-rive-anim="WindLoop"
-            data-rive-fit="cover"
+            data-rive-fit="fitWidth"
+            data-rive-align="bottomCenter"
           >
             <canvas aria-label="Grama dourada ao vento"></canvas>
           </div>
@@ -309,30 +310,7 @@
     </section>
   </main>
 
-  <!-- Transições em vídeo com mix-blend-mode: screen + áudio (Ato I -> II e II -> III) -->
-  <div id="transition-layer-ato1" class="video-transition-layer" aria-hidden="true">
-    <video
-      id="transition-video-ato1"
-      class="video-transition-media"
-      src="refs/transition/ato1.mp4"
-      playsinline
-      preload="auto"
-      muted
-    ></video>
-  </div>
-
-  <div id="transition-layer-ato2" class="video-transition-layer" aria-hidden="true">
-    <video
-      id="transition-video-ato2"
-      class="video-transition-media"
-      src="refs/transition/ato2.mp4"
-      playsinline
-      preload="auto"
-      muted
-    ></video>
-  </div>
-
-  <!-- Único <canvas> WebGL para HeatShrink (Ato III -> Clímax) e Ink Bleed (Shot-6 -> Portfólio) -->
+  <!-- Único <canvas> WebGL para CloudDive (I->II), FlameWipe (II->III), HeatShrink (III->IV) e Ink Bleed (IV->Portfólio) -->
   <canvas id="webgl-transition" aria-hidden="true"></canvas>
 
   <!-- Portfólio emergente após o Ink Bleed engolir o Shot-6 para #0A0B0E -->
@@ -401,6 +379,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js"></script>
 
   <!-- Aplicação ES Modules -->
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>

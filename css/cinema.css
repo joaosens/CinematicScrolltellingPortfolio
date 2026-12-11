@@ -22,7 +22,7 @@
 #scroll-track {
   position: relative;
   width: 100%;
-  height: 1800vh;
+  height: var(--env-scroll-track-vh, 1800vh);
   background-color: var(--bg-void);
 }
 
@@ -37,29 +37,7 @@
   z-index: 10;
 }
 
-/* Camadas de transição por vídeo (Ato I -> II e II -> III) */
-.video-transition-layer {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  z-index: 450;
-  pointer-events: none;
-  mix-blend-mode: screen;
-  opacity: 0;
-  visibility: hidden;
-  overflow: hidden;
-}
-
-.video-transition-media {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  will-change: transform;
-}
-
-/* Único <canvas> WebGL para HeatShrink (Ato III -> Clímax) & Ink Bleed (Shot-6 -> Portfólio) */
+/* Único <canvas> WebGL para CloudDive, FlameWipe, HeatShrink & Ink Bleed */
 #webgl-transition {
   position: fixed;
   inset: 0;
@@ -159,11 +137,11 @@
 }
 
 .shot1-character {
-  left: 50%;
-  bottom: -3dvh;
-  height: clamp(260px, 56dvh, 620px);
+  left: var(--env-shot1-char-left, 50%);
+  bottom: var(--env-shot1-char-bottom, -3dvh);
+  height: clamp(240px, var(--env-shot1-char-height, 56dvh), 640px);
   aspect-ratio: 1 / 1;
-  transform: translate3d(-50%, 0, 0);
+  transform: translate3d(-50%, 0, 0) scale(var(--env-shot1-char-scale, 1));
   transform-origin: center bottom;
 }
 
@@ -190,9 +168,9 @@
 
 .shot1-dandelion {
   position: absolute;
-  right: 13%;
-  top: -48dvh;
-  width: clamp(110px, 13vw, 220px);
+  right: var(--env-shot1-dandelion-right, 13%);
+  top: var(--env-shot1-dandelion-top, -48dvh);
+  width: clamp(110px, var(--env-shot1-dandelion-width, 13vw), 220px);
   opacity: 0;
   filter: none;
   will-change: transform, opacity;
@@ -263,16 +241,16 @@
 
 /* Shot-2: centro vertical à esquerda em 1/3 da tela */
 .impact-panel--shot2 {
-  left: 33.3333%;
-  top: 50%;
-  width: min(58vh, 42vw);
+  left: var(--env-shot2-panel-left, 33.3333%);
+  top: var(--env-shot2-panel-top, 50%);
+  width: min(var(--env-shot2-panel-width, 58dvh), 42vw);
 }
 
 /* Shot-4: canto superior direito em 2/3 da tela */
 .impact-panel--shot4 {
-  left: 66.6667%;
-  top: 34%;
-  width: min(56vh, 40vw);
+  left: var(--env-shot4-panel-left, 66.6667%);
+  top: var(--env-shot4-panel-top, 34%);
+  width: min(var(--env-shot4-panel-width, 56dvh), 40vw);
 }
 
 /* Apenas UMA sombra dura por frame 4:3 */
@@ -318,21 +296,26 @@
 
 .impact-panel__character--shot2 {
   aspect-ratio: 1231 / 1278;
+  height: var(--env-shot2-char-height, 118%);
+  bottom: var(--env-shot2-char-bottom, 0%);
+  transform: translate3d(-50%, 0, 0) scale(var(--env-shot2-char-scale, 1));
 }
 
 .impact-panel__character--shot4 {
   aspect-ratio: 1 / 1;
-  height: 120%;
+  height: var(--env-shot4-char-height, 144%);
+  bottom: var(--env-shot4-char-bottom, -17%);
+  transform: translate3d(-50%, 0, 0) scale(var(--env-shot4-char-scale, 1));
 }
 
 /* Ember direto via vídeo (refs/particle/ember.mp4) APENAS no Shot-4,
    expandido e com máscara suave para eliminar qualquer corte visível sobre a cabeça */
 .impact-panel__ember-video {
   position: absolute;
-  top: -22%;
+  top: var(--env-shot4-ember-top, -22%);
   left: -4%;
   width: 108%;
-  height: 124%;
+  height: var(--env-shot4-ember-height, 124%);
   object-fit: cover;
   z-index: 8;
   mix-blend-mode: screen;
@@ -423,32 +406,32 @@
   opacity: 0.01;
 }
 
-/* Z:3 Character (shot-3.riv no plano médio/inferior com tronco e cabeça visíveis acima do trigo) */
+/* Z:3 Character (shot-3.riv com exatos ~3/5 do corpo cobertos pelo trigo overlay) */
 .shot3-character-wrap {
   z-index: 3;
   transform-origin: center bottom;
 }
 
 .shot3-character {
-  left: 50%;
-  bottom: -12dvh;
-  height: clamp(360px, 66dvh, 740px);
+  left: var(--env-shot3-char-left, 50%);
+  bottom: var(--env-shot3-char-bottom, -4dvh);
+  height: clamp(320px, var(--env-shot3-char-height, 68dvh), 760px);
   aspect-ratio: 993 / 1760;
-  transform: translate3d(-50%, 0, 0);
+  transform: translate3d(-50%, 0, 0) scale(var(--env-shot3-char-scale, 1));
   transform-origin: center bottom;
 }
 
-/* Z:4 Trigo Overlay Rive (caixa alta sem corte de frames, cobrindo a metade inferior do guerreiro) */
+/* Z:4 Trigo Overlay Rive (caixa alta sem corte de frames, cobrindo ~3/5 do corpo do guerreiro) */
 .shot3-overlay-wrap {
   z-index: 4;
   transform-origin: center bottom;
 }
 
 .shot3-overlay-rive {
-  left: -8%;
-  bottom: -16dvh;
-  width: 116%;
-  height: 70dvh;
+  left: var(--env-shot3-overlay-left, -8%);
+  bottom: var(--env-shot3-overlay-bottom, -6dvh);
+  width: var(--env-shot3-overlay-width, 116%);
+  height: var(--env-shot3-overlay-height, 68dvh);
   transform-origin: center bottom;
 }
 
@@ -479,11 +462,11 @@
 }
 
 .shot5-character {
-  left: 50%;
-  bottom: -4dvh;
-  height: clamp(270px, 64dvh, 720px);
+  left: var(--env-shot5-char-left, 50%);
+  bottom: var(--env-shot5-char-bottom, -1.5dvh);
+  height: clamp(270px, var(--env-shot5-char-height, 64dvh), 720px);
   aspect-ratio: 1536 / 1024;
-  transform: translate3d(-50%, 0, 0);
+  transform: translate3d(-50%, 0, 0) scale(var(--env-shot5-char-scale, 1));
   transform-origin: center bottom;
 }
 
@@ -493,10 +476,10 @@
 }
 
 .shot5-overlay-rive {
-  left: -6%;
-  bottom: -4dvh;
-  width: 112%;
-  height: 62dvh;
+  left: var(--env-shot5-overlay-left, -6%);
+  bottom: var(--env-shot5-overlay-bottom, -4dvh);
+  width: var(--env-shot5-overlay-width, 112%);
+  height: var(--env-shot5-overlay-height, 82dvh);
   transform-origin: center bottom;
 }
 
@@ -563,9 +546,9 @@
 
 .act3-macro-trunk {
   position: absolute;
-  top: -6dvh;
+  top: var(--env-shot5-trunk-top, -6dvh);
   left: 0;
-  height: 114dvh;
+  height: var(--env-shot5-trunk-height, 114dvh);
   width: auto;
   opacity: 1;
   filter: none;
@@ -586,9 +569,9 @@
 }
 
 .shot6-character {
-  right: -3%;
-  top: -4dvh;
-  height: 108dvh;
+  right: var(--env-shot6-char-right, -3%);
+  top: var(--env-shot6-char-top, -4dvh);
+  height: var(--env-shot6-char-height, 108dvh);
   aspect-ratio: 1536 / 1024;
   transform-origin: right bottom;
 }
@@ -733,7 +716,7 @@
 
 @media (max-width: 768px), (orientation: portrait) {
   .shot1-character {
-    height: clamp(220px, 42dvh, 390px);
+    height: clamp(220px, var(--env-mobile-shot1-char-height, 42dvh), 390px);
     bottom: -2dvh;
   }
 
@@ -745,36 +728,36 @@
   .impact-panel--shot2 {
     left: 50%;
     top: 48%;
-    width: min(86vw, 430px);
+    width: min(var(--env-mobile-shot2-panel-width, 86vw), 430px);
   }
 
   .impact-panel--shot4 {
     left: 50%;
     top: 44%;
-    width: min(86vw, 430px);
+    width: min(var(--env-mobile-shot4-panel-width, 86vw), 430px);
   }
 
   .shot3-character {
-    height: clamp(290px, 52dvh, 460px);
-    bottom: -10dvh;
+    height: clamp(290px, var(--env-mobile-shot3-char-height, 56dvh), 480px);
+    bottom: -3dvh;
   }
 
   .shot3-overlay-rive {
     left: -14%;
     width: 128%;
-    height: 54dvh;
-    bottom: -10dvh;
+    height: var(--env-mobile-shot3-overlay-height, 54dvh);
+    bottom: -5dvh;
   }
 
   .shot5-character {
-    height: clamp(230px, 44dvh, 420px);
-    bottom: -3dvh;
+    height: clamp(230px, var(--env-mobile-shot5-char-height, 46dvh), 420px);
+    bottom: -1.5dvh;
   }
 
   .shot5-overlay-rive {
     left: -12%;
     width: 124%;
-    height: 50dvh;
+    height: var(--env-mobile-shot5-overlay-height, 66dvh);
   }
 
   .act3-macro-trunk {
@@ -782,12 +765,19 @@
     top: -3dvh;
   }
 
+  .shot6-character-wrap {
+    transform-origin: center center;
+  }
+
   .shot6-character {
-    right: -6%;
-    top: auto;
-    bottom: -2dvh;
-    width: 116%;
-    height: auto;
+    left: var(--env-shot6-mobile-left, 50%);
+    right: auto;
+    top: var(--env-shot6-mobile-top, -4dvh);
+    bottom: auto;
+    height: var(--env-shot6-mobile-height, 108dvh);
+    width: auto;
+    aspect-ratio: 1536 / 1024;
+    transform-origin: center center;
   }
 
   .leaf-group--cluster3 { top: 14dvh; transform-origin: left center; }

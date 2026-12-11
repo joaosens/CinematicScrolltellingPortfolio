@@ -163,6 +163,8 @@ export class WebGLTransitions {
     this.toCtx = this.toCanvas.getContext('2d');
     this.tempCtx = this.tempCanvas.getContext('2d');
 
+    this.cloudDive = null;
+    this.flameWipe = null;
     this.heatShrink = null;
     this.inkProgram = null;
     this.triBuffer = null;
@@ -194,7 +196,21 @@ export class WebGLTransitions {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
+    const cloudDiveDef = transitions.find((t) => t.name === 'CloudDive');
+    const flameWipeDef = transitions.find((t) => t.name === 'FlameWipe');
     const heatShrinkDef = transitions.find((t) => t.name === 'HeatShrink');
+
+    if (cloudDiveDef) {
+      this.cloudDive = createTransition(gl, cloudDiveDef, { resizeMode: 'cover' });
+    } else {
+      console.warn('[WebGLTransitions] Shader CloudDive não encontrado em gl-transitions.');
+    }
+
+    if (flameWipeDef) {
+      this.flameWipe = createTransition(gl, flameWipeDef, { resizeMode: 'cover' });
+    } else {
+      console.warn('[WebGLTransitions] Shader FlameWipe não encontrado em gl-transitions.');
+    }
 
     if (heatShrinkDef) {
       this.heatShrink = createTransition(gl, heatShrinkDef, { resizeMode: 'cover' });
@@ -375,8 +391,8 @@ export class WebGLTransitions {
 
     for (const item of sorted) {
       const el = item.el;
-      // Exclui folhas, trigos soltos e dente-de-leão para não congelarem nas transições WebGL
-      if (el.closest('.wheat-wind-layer, .act3-leaves, .shot1-dandelion-wrap')) continue;
+      // Exclui trigos soltos, fonte Rive oculta, folhas e dente-de-leão nas transições WebGL
+      if (el.closest('.wheat-riv-canvas, .shot3-stalk-source, .act3-leaves, .shot1-dandelion-wrap')) continue;
 
       const style = getComputedStyle(el);
       if (style.display === 'none' || parseFloat(style.opacity || '1') <= 0.01) continue;
@@ -482,22 +498,44 @@ export class WebGLTransitions {
       ctx.restore();
     }
 
-    // 5. Vídeo ember.mp4 no Shot-4 (mix-blend-mode: screen, suavizado nas bordas sem cortar cabeça)
+    // 5. Vídeo ember.mp4 no Shot-4 (suavizado em tempCanvas com feather idêntico ao CSS)
     const emberVid = panelEl.querySelector('#shot4-ember-video');
     if (emberVid && emberVid.readyState >= 2) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(
-        fRect.left - fRect.width * 0.04,
-        fRect.top - fRect.height * 0.22,
-        fRect.width * 1.08,
-        fRect.height * 1.24
-      );
-      ctx.clip();
-      ctx.globalCompositeOperation = 'screen';
-      ctx.filter = 'brightness(0.88) contrast(1.28) saturate(1.18)';
-      this.drawMediaElement(ctx, emberVid, getComputedStyle(emberVid));
-      ctx.restore();
+      const eRect = emberVid.getBoundingClientRect();
+      if (eRect.width > 0 && eRect.height > 0 && this.tempCtx) {
+        const tw = this.tempCanvas.width;
+        const th = this.tempCanvas.height;
+        const tctx = this.tempCtx;
+        tctx.clearRect(0, 0, tw, th);
+        tctx.save();
+        tctx.filter = 'brightness(0.88) contrast(1.28) saturate(1.18)';
+        this.drawMediaElement(tctx, emberVid, getComputedStyle(emberVid));
+        tctx.filter = 'none';
+        tctx.globalCompositeOperation = 'destination-in';
+
+        const vGrad = tctx.createLinearGradient(0, eRect.top, 0, eRect.bottom);
+        vGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        vGrad.addColorStop(0.14, 'rgba(0,0,0,0.45)');
+        vGrad.addColorStop(0.30, 'rgba(0,0,0,1)');
+        vGrad.addColorStop(0.84, 'rgba(0,0,0,1)');
+        vGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        tctx.fillStyle = vGrad;
+        tctx.fillRect(eRect.left, eRect.top, eRect.width, eRect.height);
+
+        const hGrad = tctx.createLinearGradient(eRect.left, 0, eRect.right, 0);
+        hGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        hGrad.addColorStop(0.10, 'rgba(0,0,0,1)');
+        hGrad.addColorStop(0.90, 'rgba(0,0,0,1)');
+        hGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        tctx.fillStyle = hGrad;
+        tctx.fillRect(eRect.left, eRect.top, eRect.width, eRect.height);
+        tctx.restore();
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.drawImage(this.tempCanvas, 0, 0, tw, th);
+        ctx.restore();
+      }
     }
 
     ctx.restore();
@@ -585,7 +623,10 @@ export class WebGLTransitions {
 
   renderGlTransition(kind, key, fromScene, toScene, progress, params) {
     const gl = this.gl;
-    const runner = kind === 'heatShrink' ? this.heatShrink : null;
+    let runner = null;
+    if (kind === 'cloudDive') runner = this.cloudDive;
+    else if (kind === 'flameWipe') runner = this.flameWipe;
+    else if (kind === 'heatShrink') runner = this.heatShrink;
     if (!gl || !runner) return;
 
     this.show();

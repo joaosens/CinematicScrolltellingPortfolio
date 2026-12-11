@@ -1,18 +1,18 @@
-import { loadEnvConfig } from './envConfig.js';
+import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js';
 import { KineticEngine } from './kineticEngine.js';
-import { RiveController } from './riveController.js';
+import { RiveController } from './riveController.js?v=2';
 import { GroundDust } from './particles/groundDust.js';
 import { WheatRivLayer } from './particles/wheatRivLayer.js';
-import { VideoTransitions } from './videoTransitions.js';
 import { WebGLTransitions } from './webglTransitions.js';
 import { ScrollDirector } from './scrollDirector.js';
 
 /**
- * Ponto de entrada — carrega .env, instancia subsistemas, pré-rola Rive a 8x sob a cortina
+ * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive a 14x sob a cortina
  * e conduz o loop principal otimizado para Chromium e Firefox/Zen.
  */
 async function bootstrap() {
   const env = await loadEnvConfig();
+  applyEnvToCssVariables(env);
 
   const kineticEngine = new KineticEngine(env);
   const riveController = new RiveController(env);
@@ -35,7 +35,6 @@ async function bootstrap() {
         })
       : null;
 
-  const videoTransitions = new VideoTransitions(env);
   const webglCanvas = document.getElementById('webgl-transition');
   const webglTransitions = new WebGLTransitions(webglCanvas, env);
 
@@ -45,7 +44,6 @@ async function bootstrap() {
     riveController,
     groundDust,
     wheatRivLayer,
-    videoTransitions,
     webglTransitions,
   });
 
@@ -54,7 +52,6 @@ async function bootstrap() {
     kineticEngine,
     riveController,
     wheatRivLayer,
-    videoTransitions,
     webglTransitions,
     scrollDirector,
   };
@@ -63,7 +60,7 @@ async function bootstrap() {
 
   const curtain = document.getElementById('cinema-curtain');
 
-  // Pré-rola todos os .riv a 8x sob a cortina para remover qualquer watermark "R I V E",
+  // Pré-rola todos os .riv a 14x sob a cortina para remover qualquer watermark "R I V E",
   // e em seguida pausa cenas inativas para economizar ~75% CPU no Firefox/Zen.
   riveController.init().then(() => {
     webglTransitions.invalidateCache();

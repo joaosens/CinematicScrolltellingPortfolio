@@ -6,11 +6,156 @@ export const DEFAULT_ENV = Object.freeze({
   KINETIC_VELOCITY_DIVISOR: 420,
   KINETIC_ATTACK_RATE: 12.0,
   KINETIC_DECAY_RATE: 3.2,
-  TRANSITION_SPEED_MULTIPLIER: 3.0,
-  TRANSITION_ATO1_PUSH_MS: 300,
   MAX_DPR_CHROMIUM: 2.0,
   MAX_DPR_GECKO: 1.35,
+  BG_OVERSCAN_SCALE: 1.22,
+
+  CLOUDDIVE_DENSITY: 0.88,
+  FLAMEWIPE_HEIGHT: 0.44,
+  FLAMEWIPE_SCORCH: 0.75,
+  FLAMEWIPE_GLOW: 0.72,
+  HEATSHRINK_BEAD: 0.74,
+  HEATSHRINK_CREASES: 0.76,
+  HEATSHRINK_HEAT: 0.85,
+
+  SHOT1_CHAR_LEFT_PCT: 50,
+  SHOT1_CHAR_BOTTOM_DVH: -3,
+  SHOT1_CHAR_HEIGHT_DVH: 56,
+  SHOT1_CHAR_SCALE: 1.0,
+  SHOT1_DANDELION_RIGHT_PCT: 13,
+  SHOT1_DANDELION_TOP_DVH: -48,
+  SHOT1_DANDELION_WIDTH_VW: 13,
+  SHOT1_DANDELION_SWAY_VW: 6.5,
+  SHOT1_DANDELION_SCALE: 1.0,
+
+  SHOT2_PANEL_LEFT_PCT: 33.3333,
+  SHOT2_PANEL_TOP_PCT: 50,
+  SHOT2_PANEL_WIDTH_VH: 58,
+  SHOT2_CHAR_HEIGHT_PCT: 118,
+  SHOT2_CHAR_BOTTOM_PCT: 0,
+  SHOT2_CHAR_SCALE: 1.0,
+
+  SHOT3_CHAR_LEFT_PCT: 50,
+  SHOT3_CHAR_BOTTOM_DVH: -4,
+  SHOT3_CHAR_HEIGHT_DVH: 74,
+  SHOT3_CHAR_SCALE: 1.0,
+  SHOT3_OVERLAY_LEFT_PCT: -8,
+  SHOT3_OVERLAY_BOTTOM_DVH: -10,
+  SHOT3_OVERLAY_WIDTH_PCT: 116,
+  SHOT3_OVERLAY_HEIGHT_DVH: 62,
+  SHOT3_OVERLAY_SCALE: 1.0,
+  SHOT3_WHEAT_MAX_BOTTOM_RATIO: 0.6,
+  SHOT3_WHEAT_MIN_BOTTOM_RATIO: 0.38,
+  SHOT3_WHEAT_SCALE: 1.0,
+
+  SHOT4_PANEL_LEFT_PCT: 66.6667,
+  SHOT4_PANEL_TOP_PCT: 34,
+  SHOT4_PANEL_WIDTH_VH: 56,
+  SHOT4_CHAR_HEIGHT_PCT: 144,
+  SHOT4_CHAR_BOTTOM_PCT: -17,
+  SHOT4_CHAR_SCALE: 1.0,
+  SHOT4_EMBER_TOP_PCT: -22,
+  SHOT4_EMBER_HEIGHT_PCT: 124,
+
+  SHOT5_CHAR_LEFT_PCT: 50,
+  SHOT5_CHAR_BOTTOM_DVH: -1.5,
+  SHOT5_CHAR_HEIGHT_DVH: 64,
+  SHOT5_CHAR_SCALE: 1.0,
+  SHOT5_OVERLAY_LEFT_PCT: -6,
+  SHOT5_OVERLAY_BOTTOM_DVH: -4,
+  SHOT5_OVERLAY_WIDTH_PCT: 112,
+  SHOT5_OVERLAY_HEIGHT_DVH: 82,
+  SHOT5_OVERLAY_SCALE: 1.0,
+  SHOT5_TRUNK_START_VW: 33.3333,
+  SHOT5_TRUNK_END_VW: 83.3333,
+  SHOT5_TRUNK_TOP_DVH: -6,
+  SHOT5_TRUNK_HEIGHT_DVH: 114,
+  SHOT5_TRUNK_SCALE: 1.0,
+
+  SHOT6_CHAR_RIGHT_PCT: -3,
+  SHOT6_CHAR_TOP_DVH: -4,
+  SHOT6_CHAR_HEIGHT_DVH: 108,
+  SHOT6_CHAR_SCALE: 1.0,
+  SHOT6_MOBILE_LEFT_PCT: 50,
+  SHOT6_MOBILE_OFFSET_X_PCT: -54,
+  SHOT6_MOBILE_TOP_DVH: -4,
+  SHOT6_MOBILE_HEIGHT_DVH: 108,
+  SHOT6_MOBILE_SCALE: 1.0,
+
+  MOBILE_SHOT1_CHAR_HEIGHT_DVH: 42,
+  MOBILE_SHOT2_PANEL_WIDTH_VW: 86,
+  MOBILE_SHOT3_CHAR_HEIGHT_DVH: 62,
+  MOBILE_SHOT3_OVERLAY_HEIGHT_DVH: 50,
+  MOBILE_SHOT4_PANEL_WIDTH_VW: 86,
+  MOBILE_SHOT5_CHAR_HEIGHT_DVH: 46,
+  MOBILE_SHOT5_OVERLAY_HEIGHT_DVH: 66,
 });
+
+const CSS_VAR_MAP = [
+  ['--env-scroll-track-vh', 'SCROLL_TRACK_VH', 'vh'],
+  ['--env-bg-overscan', 'BG_OVERSCAN_SCALE', ''],
+
+  ['--env-shot1-char-left', 'SHOT1_CHAR_LEFT_PCT', '%'],
+  ['--env-shot1-char-bottom', 'SHOT1_CHAR_BOTTOM_DVH', 'dvh'],
+  ['--env-shot1-char-height', 'SHOT1_CHAR_HEIGHT_DVH', 'dvh'],
+  ['--env-shot1-char-scale', 'SHOT1_CHAR_SCALE', ''],
+  ['--env-shot1-dandelion-right', 'SHOT1_DANDELION_RIGHT_PCT', '%'],
+  ['--env-shot1-dandelion-top', 'SHOT1_DANDELION_TOP_DVH', 'dvh'],
+  ['--env-shot1-dandelion-width', 'SHOT1_DANDELION_WIDTH_VW', 'vw'],
+
+  ['--env-shot2-panel-left', 'SHOT2_PANEL_LEFT_PCT', '%'],
+  ['--env-shot2-panel-top', 'SHOT2_PANEL_TOP_PCT', '%'],
+  ['--env-shot2-panel-width', 'SHOT2_PANEL_WIDTH_VH', 'dvh'],
+  ['--env-shot2-char-height', 'SHOT2_CHAR_HEIGHT_PCT', '%'],
+  ['--env-shot2-char-bottom', 'SHOT2_CHAR_BOTTOM_PCT', '%'],
+  ['--env-shot2-char-scale', 'SHOT2_CHAR_SCALE', ''],
+
+  ['--env-shot3-char-left', 'SHOT3_CHAR_LEFT_PCT', '%'],
+  ['--env-shot3-char-bottom', 'SHOT3_CHAR_BOTTOM_DVH', 'dvh'],
+  ['--env-shot3-char-height', 'SHOT3_CHAR_HEIGHT_DVH', 'dvh'],
+  ['--env-shot3-char-scale', 'SHOT3_CHAR_SCALE', ''],
+  ['--env-shot3-overlay-left', 'SHOT3_OVERLAY_LEFT_PCT', '%'],
+  ['--env-shot3-overlay-bottom', 'SHOT3_OVERLAY_BOTTOM_DVH', 'dvh'],
+  ['--env-shot3-overlay-width', 'SHOT3_OVERLAY_WIDTH_PCT', '%'],
+  ['--env-shot3-overlay-height', 'SHOT3_OVERLAY_HEIGHT_DVH', 'dvh'],
+  ['--env-shot3-overlay-scale', 'SHOT3_OVERLAY_SCALE', ''],
+
+  ['--env-shot4-panel-left', 'SHOT4_PANEL_LEFT_PCT', '%'],
+  ['--env-shot4-panel-top', 'SHOT4_PANEL_TOP_PCT', '%'],
+  ['--env-shot4-panel-width', 'SHOT4_PANEL_WIDTH_VH', 'dvh'],
+  ['--env-shot4-char-height', 'SHOT4_CHAR_HEIGHT_PCT', '%'],
+  ['--env-shot4-char-bottom', 'SHOT4_CHAR_BOTTOM_PCT', '%'],
+  ['--env-shot4-char-scale', 'SHOT4_CHAR_SCALE', ''],
+  ['--env-shot4-ember-top', 'SHOT4_EMBER_TOP_PCT', '%'],
+  ['--env-shot4-ember-height', 'SHOT4_EMBER_HEIGHT_PCT', '%'],
+
+  ['--env-shot5-char-left', 'SHOT5_CHAR_LEFT_PCT', '%'],
+  ['--env-shot5-char-bottom', 'SHOT5_CHAR_BOTTOM_DVH', 'dvh'],
+  ['--env-shot5-char-height', 'SHOT5_CHAR_HEIGHT_DVH', 'dvh'],
+  ['--env-shot5-char-scale', 'SHOT5_CHAR_SCALE', ''],
+  ['--env-shot5-overlay-left', 'SHOT5_OVERLAY_LEFT_PCT', '%'],
+  ['--env-shot5-overlay-bottom', 'SHOT5_OVERLAY_BOTTOM_DVH', 'dvh'],
+  ['--env-shot5-overlay-width', 'SHOT5_OVERLAY_WIDTH_PCT', '%'],
+  ['--env-shot5-overlay-height', 'SHOT5_OVERLAY_HEIGHT_DVH', 'dvh'],
+  ['--env-shot5-overlay-scale', 'SHOT5_OVERLAY_SCALE', ''],
+  ['--env-shot5-trunk-top', 'SHOT5_TRUNK_TOP_DVH', 'dvh'],
+  ['--env-shot5-trunk-height', 'SHOT5_TRUNK_HEIGHT_DVH', 'dvh'],
+
+  ['--env-shot6-char-right', 'SHOT6_CHAR_RIGHT_PCT', '%'],
+  ['--env-shot6-char-top', 'SHOT6_CHAR_TOP_DVH', 'dvh'],
+  ['--env-shot6-char-height', 'SHOT6_CHAR_HEIGHT_DVH', 'dvh'],
+  ['--env-shot6-mobile-left', 'SHOT6_MOBILE_LEFT_PCT', '%'],
+  ['--env-shot6-mobile-top', 'SHOT6_MOBILE_TOP_DVH', 'dvh'],
+  ['--env-shot6-mobile-height', 'SHOT6_MOBILE_HEIGHT_DVH', 'dvh'],
+
+  ['--env-mobile-shot1-char-height', 'MOBILE_SHOT1_CHAR_HEIGHT_DVH', 'dvh'],
+  ['--env-mobile-shot2-panel-width', 'MOBILE_SHOT2_PANEL_WIDTH_VW', 'vw'],
+  ['--env-mobile-shot3-char-height', 'MOBILE_SHOT3_CHAR_HEIGHT_DVH', 'dvh'],
+  ['--env-mobile-shot3-overlay-height', 'MOBILE_SHOT3_OVERLAY_HEIGHT_DVH', 'dvh'],
+  ['--env-mobile-shot4-panel-width', 'MOBILE_SHOT4_PANEL_WIDTH_VW', 'vw'],
+  ['--env-mobile-shot5-char-height', 'MOBILE_SHOT5_CHAR_HEIGHT_DVH', 'dvh'],
+  ['--env-mobile-shot5-overlay-height', 'MOBILE_SHOT5_OVERLAY_HEIGHT_DVH', 'dvh'],
+];
 
 export function isGeckoEngine() {
   if (typeof navigator === 'undefined') return false;
@@ -23,6 +168,18 @@ export function getEffectiveDpr(env = DEFAULT_ENV) {
     ? Number(env.MAX_DPR_GECKO) || DEFAULT_ENV.MAX_DPR_GECKO
     : Number(env.MAX_DPR_CHROMIUM) || DEFAULT_ENV.MAX_DPR_CHROMIUM;
   return Math.min(nativeDpr, maxDpr);
+}
+
+export function applyEnvToCssVariables(env = DEFAULT_ENV) {
+  if (typeof document === 'undefined') return;
+  const rootStyle = document.documentElement.style;
+  for (let i = 0; i < CSS_VAR_MAP.length; i++) {
+    const [cssVar, key, unit] = CSS_VAR_MAP[i];
+    const num = Number(env[key]);
+    if (Number.isFinite(num)) {
+      rootStyle.setProperty(cssVar, `${num}${unit}`);
+    }
+  }
 }
 
 export async function loadEnvConfig(url = '.env') {
