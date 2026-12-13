@@ -1,13 +1,13 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js?v=20261213-6';
-import { KineticEngine } from './kineticEngine.js?v=20261213-6';
-import { RiveController } from './riveController.js?v=20261213-6';
-import { GroundDust } from './particles/groundDust.js?v=20261213-6';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-6';
-import { WebGLTransitions } from './webglTransitions.js?v=20261213-6';
-import { ScrollDirector } from './scrollDirector.js?v=20261213-6';
-import { getAudioEngine } from './audioEngine.js?v=20261213-6';
-import { PreloaderManager } from './preloaderManager.js?v=20261213-6';
-import { Stage2Experience } from './stage2Experience.js?v=20261213-6';
+import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js?v=20261213-7';
+import { KineticEngine } from './kineticEngine.js?v=20261213-7';
+import { RiveController } from './riveController.js?v=20261213-7';
+import { GroundDust } from './particles/groundDust.js?v=20261213-7';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-7';
+import { WebGLTransitions } from './webglTransitions.js?v=20261213-7';
+import { ScrollDirector } from './scrollDirector.js?v=20261213-7';
+import { getAudioEngine } from './audioEngine.js?v=20261213-7';
+import { PreloaderManager } from './preloaderManager.js?v=20261213-7';
+import { Stage2Experience } from './stage2Experience.js?v=20261213-7';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina

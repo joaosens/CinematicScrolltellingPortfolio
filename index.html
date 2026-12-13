@@ -14,7 +14,7 @@
   />
 
   <link rel="stylesheet" href="css/reset.css" />
-  <link rel="stylesheet" href="css/cinema.css?v=20261213-6" />
+  <link rel="stylesheet" href="css/cinema.css?v=20261213-7" />
 
   <script type="importmap">
     {
@@ -389,28 +389,28 @@
   <canvas id="webgl-transition" aria-hidden="true"></canvas>
 
   <!-- ==================================================================
-       ETAPA 2: JORNADA DIMENSIONAL 3D (Three.js + Corrente + Adaga + Blood Ink)
+       STAGE 2: DIMENSIONAL 3D SHOWCASE (Three.js + Chain + Dagger + Blood Ink)
        ================================================================== -->
-  <section class="stage2-section" id="stage2-section" aria-label="Etapa 2 — Projetos Interativos">
+  <section class="stage2-section" id="stage2-section" aria-label="Stage 2 — Interactive 3D Showcase">
     <canvas id="stage2-webgl" class="stage2-webgl" aria-hidden="true"></canvas>
 
-    <header class="stage2-header" aria-label="Identidade Sens Labs">
+    <header class="stage2-header" aria-label="Sens Labs Identity">
       <span class="stage2-header__brand">SENS LABS</span>
       <span class="stage2-header__rule" aria-hidden="true"></span>
       <span class="stage2-header__author">JOÃO SENS</span>
     </header>
 
-    <!-- Zona interativa de arraste sobre a adaga 3D nas estações travadas -->
+    <!-- Interactive drag zone over 3D Dagger in pinned stations -->
     <div
       id="stage2-dagger-hitbox"
       class="stage2-dagger-hitbox"
       role="region"
-      aria-label="Inspecionar Adaga 3D — arraste para rotacionar"
+      aria-label="Inspect 3D Dagger — drag to rotate"
     >
       <span class="stage2-dagger-hint">[ DRAG TO ROTATE ]</span>
     </div>
 
-    <!-- Frame 1: Abertura Dimensional & Retorno Sonoro Pós-Ink -->
+    <!-- Frame 1: Entrance -->
     <div class="stage2-frame stage2-frame--f1" id="stage2-f1">
       <div class="stage2-f1-center">
         <div class="stage2-title-wrap stage2-title-wrap--hero">
@@ -433,11 +433,11 @@
       </div>
     </div>
 
-    <!-- Frame 2: Estação Projeto 1 (Travada) — Adaga à Esquerda | Vitrine + Conteúdo à Direita -->
+    <!-- Frame 2: Station 01 (Pinned) — Dagger Left | Portal 01 + Blood Ink Right -->
     <article
       class="stage2-frame stage2-frame--f2 stage2-station stage2-station--right"
       id="stage2-f2"
-      aria-label="Projeto 01 — Motor Cinemascope"
+      aria-label="Project 01 — Motor Cinemascope"
     >
       <div class="stage2-station__col stage2-station__panel">
         <div class="rotary-showcase" data-rotary="1">
@@ -448,11 +448,20 @@
               cy="130"
               r="116"
               fill="none"
-              stroke="rgba(245, 243, 239, 0.56)"
+              stroke="rgba(245, 243, 239, 0.58)"
               stroke-width="7"
               stroke-dasharray="1.3 8.85"
             />
-            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.78)" stroke-width="1">
+            <circle
+              class="rotary-showcase__inner-ring"
+              cx="130"
+              cy="130"
+              r="103"
+              fill="none"
+              stroke="rgba(222, 198, 156, 0.56)"
+              stroke-width="1"
+            />
+            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.82)" stroke-width="1">
               <line x1="130" y1="2" x2="130" y2="42" />
               <line x1="130" y1="218" x2="130" y2="258" />
               <line x1="2" y1="130" x2="42" y2="130" />
@@ -460,7 +469,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-3.png" alt="Preview Motor Cinemascope" />
+            <img src="assets/images/background/shot-3.png" alt="Motor Cinemascope Preview" />
             <span class="rotary-showcase__index">01</span>
           </div>
         </div>
@@ -484,7 +493,7 @@
             <h2 class="stage2-title">MOTOR CINEMASCOPE</h2>
           </div>
           <p class="stage2-desc">
-            DESENVOLVIMENTO AUDIOVISUAL, DIREÇÃO DE ARTE E ENGENHARIA CRIATIVA EM MOVIMENTO.
+            AUDIOVISUAL DEVELOPMENT, ART DIRECTION AND CREATIVE ENGINEERING IN MOTION.
           </p>
           <a href="#stage2-f2" class="stage2-btn" data-s2-action="explore">
             <span>EXPLORE</span>
@@ -494,11 +503,11 @@
       </div>
     </article>
 
-    <!-- Frame 3: Estação Projeto 2 (Travada, Alternada) — Vitrine + Conteúdo à Esquerda | Adaga à Direita -->
+    <!-- Frame 3: Station 02 (Pinned, Inverted) — Portal 02 + Blood Ink Left | Dagger Right -->
     <article
       class="stage2-frame stage2-frame--f3 stage2-station stage2-station--left"
       id="stage2-f3"
-      aria-label="Projeto 02 — Dynamic Audio Engine"
+      aria-label="Project 02 — Dynamic Audio Engine"
     >
       <div class="stage2-station__col stage2-station__panel">
         <div class="rotary-showcase" data-rotary="2">
@@ -509,11 +518,20 @@
               cy="130"
               r="116"
               fill="none"
-              stroke="rgba(245, 243, 239, 0.56)"
+              stroke="rgba(245, 243, 239, 0.58)"
               stroke-width="7"
               stroke-dasharray="1.3 8.85"
             />
-            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.78)" stroke-width="1">
+            <circle
+              class="rotary-showcase__inner-ring"
+              cx="130"
+              cy="130"
+              r="103"
+              fill="none"
+              stroke="rgba(222, 198, 156, 0.56)"
+              stroke-width="1"
+            />
+            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.82)" stroke-width="1">
               <line x1="130" y1="2" x2="130" y2="42" />
               <line x1="130" y1="218" x2="130" y2="258" />
               <line x1="2" y1="130" x2="42" y2="130" />
@@ -521,7 +539,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-5.png" alt="Preview Dynamic Audio Engine" />
+            <img src="assets/images/background/shot-5.png" alt="Dynamic Audio Engine Preview" />
             <span class="rotary-showcase__index">02</span>
           </div>
         </div>
@@ -545,7 +563,7 @@
             <h2 class="stage2-title">DYNAMIC AUDIO ENGINE</h2>
           </div>
           <p class="stage2-desc">
-            SÍNTESE, PROCESSAMENTO E SPATIAL AUDIO PARA EXPERIÊNCIAS AUDIOVISUAIS IMERSIVAS.
+            SYNTHESIS, REAL-TIME SIGNAL PROCESSING AND SPATIAL AUDIO FOR IMMERSIVE EXPERIENCES.
           </p>
           <a href="#stage2-f3" class="stage2-btn" data-s2-action="explore">
             <span>EXPLORE</span>
@@ -555,11 +573,11 @@
       </div>
     </article>
 
-    <!-- Frame 4: Estação Projeto 3 — Módulo Circular à Esquerda, Corrente Abraçando à Direita -->
+    <!-- Frame 4: Station 03 — Portal 03 Left, Monumental Right Arch + Deep Left Tail -->
     <article
       class="stage2-frame stage2-frame--f4"
       id="stage2-f4"
-      aria-label="Projeto 03 — Organic Vector Motion"
+      aria-label="Project 03 — Organic Vector Motion"
     >
       <div class="stage2-f4-layout">
         <div class="rotary-showcase rotary-showcase--large" data-rotary="3">
@@ -570,11 +588,20 @@
               cy="130"
               r="116"
               fill="none"
-              stroke="rgba(245, 243, 239, 0.56)"
+              stroke="rgba(245, 243, 239, 0.58)"
               stroke-width="7"
               stroke-dasharray="1.3 8.85"
             />
-            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.78)" stroke-width="1">
+            <circle
+              class="rotary-showcase__inner-ring"
+              cx="130"
+              cy="130"
+              r="103"
+              fill="none"
+              stroke="rgba(222, 198, 156, 0.56)"
+              stroke-width="1"
+            />
+            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.82)" stroke-width="1">
               <line x1="130" y1="2" x2="130" y2="42" />
               <line x1="130" y1="218" x2="130" y2="258" />
               <line x1="2" y1="130" x2="42" y2="130" />
@@ -582,7 +609,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-4.png" alt="Preview Organic Vector Motion" />
+            <img src="assets/images/background/shot-4.png" alt="Organic Vector Motion Preview" />
             <span class="rotary-showcase__index">03</span>
           </div>
         </div>
@@ -606,7 +633,7 @@
             <h2 class="stage2-title stage2-title--stacked">ORGANIC<br />VECTOR MOTION</h2>
           </div>
           <p class="stage2-desc">
-            ANIMAÇÃO PROCEDURAL, VETORIAL E GENERATIVA COM FLUXO ORGÂNICO E CONTROLE DE ALTA PRECISÃO.
+            PROCEDURAL, VECTOR AND GENERATIVE ANIMATION WITH ORGANIC FLOW AND PRECISION CONTROL.
           </p>
           <div class="stage2-tags-line">
             MOTION &nbsp;/&nbsp; VFX &nbsp;/&nbsp; GENERATIVE &nbsp;/&nbsp; REAL-TIME
@@ -619,8 +646,8 @@
       </div>
     </article>
 
-    <!-- Frame 5: Encerramento — Dois Módulos em Oposição Diagonal Atravessados pela Corrente -->
-    <div class="stage2-frame stage2-frame--f5" id="stage2-f5" aria-label="Encerramento e Contato">
+    <!-- Frame 5: Finale — Diagonal Slash Separating Portal 04 (Top-Left) & Portal 05 + CTA (Bottom-Right) -->
+    <div class="stage2-frame stage2-frame--f5" id="stage2-f5" aria-label="Finale and Contact">
       <div class="stage2-f5-node stage2-f5-node--tl">
         <div class="rotary-showcase rotary-showcase--md" data-rotary="4">
           <svg class="rotary-showcase__reticle" viewBox="0 0 260 260" aria-hidden="true">
@@ -630,11 +657,20 @@
               cy="130"
               r="116"
               fill="none"
-              stroke="rgba(245, 243, 239, 0.56)"
+              stroke="rgba(245, 243, 239, 0.58)"
               stroke-width="7"
               stroke-dasharray="1.3 8.85"
             />
-            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.78)" stroke-width="1">
+            <circle
+              class="rotary-showcase__inner-ring"
+              cx="130"
+              cy="130"
+              r="103"
+              fill="none"
+              stroke="rgba(222, 198, 156, 0.56)"
+              stroke-width="1"
+            />
+            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.82)" stroke-width="1">
               <line x1="130" y1="2" x2="130" y2="42" />
               <line x1="130" y1="218" x2="130" y2="258" />
               <line x1="2" y1="130" x2="42" y2="130" />
@@ -642,7 +678,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-1.png" alt="Preview Zero-Framework Craft" />
+            <img src="assets/images/background/shot-1.png" alt="Zero-Framework Craft Preview" />
             <span class="rotary-showcase__index">04</span>
           </div>
         </div>
@@ -659,7 +695,7 @@
             <h2 class="stage2-title stage2-title--md">ZERO-FRAMEWORK<br />CRAFT</h2>
           </div>
           <p class="stage2-desc">
-            DESENVOLVIMENTO AUTORAL, PERFORMANCE REAL E CONTROLE TOTAL DA EXPERIÊNCIA.
+            BESPOKE ARCHITECTURE, RAW PERFORMANCE AND TOTAL CONTROL OVER THE EXPERIENCE.
           </p>
         </div>
       </div>
@@ -673,11 +709,20 @@
               cy="130"
               r="116"
               fill="none"
-              stroke="rgba(245, 243, 239, 0.56)"
+              stroke="rgba(245, 243, 239, 0.58)"
               stroke-width="7"
               stroke-dasharray="1.3 8.85"
             />
-            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.78)" stroke-width="1">
+            <circle
+              class="rotary-showcase__inner-ring"
+              cx="130"
+              cy="130"
+              r="103"
+              fill="none"
+              stroke="rgba(222, 198, 156, 0.56)"
+              stroke-width="1"
+            />
+            <g class="rotary-showcase__crosshair" stroke="rgba(245, 243, 239, 0.82)" stroke-width="1">
               <line x1="130" y1="2" x2="130" y2="42" />
               <line x1="130" y1="218" x2="130" y2="258" />
               <line x1="2" y1="130" x2="42" y2="130" />
@@ -685,7 +730,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-2.png" alt="Preview Contato Sens Labs" />
+            <img src="assets/images/background/shot-2.png" alt="Contact Sens Labs Preview" />
             <span class="rotary-showcase__index">05</span>
           </div>
         </div>
@@ -725,6 +770,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js"></script>
 
   <!-- Aplicação ES Modules -->
-  <script type="module" src="js/main.js?v=20261213-6"></script>
+  <script type="module" src="js/main.js?v=20261213-7"></script>
 </body>
 </html>

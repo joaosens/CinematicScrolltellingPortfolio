@@ -1181,6 +1181,12 @@ body.is-preloading .audio-toggle {
   animation: rotarySpin 48s linear infinite;
 }
 
+.rotary-showcase__crosshair {
+  transform-box: view-box;
+  transform-origin: 130px 130px;
+  animation: rotarySpin 96s linear infinite reverse;
+}
+
 .rotary-showcase__disc {
   position: relative;
   width: 100%;

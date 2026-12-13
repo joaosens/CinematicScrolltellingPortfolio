@@ -1,15 +1,16 @@
 // @ts-check
 /**
- * Stage2Experience — Etapa 2 Chiaroscuro em Three.js + Névoa GLSL + Corrente 3D + Blood Ink
- * - Um único WebGLRenderer compartilhado (Pass 1: Névoa Obsidiana/Carmesim GLSL; Pass 2: Corrente InstancedMesh [1 draw call] + Adaga 3D; Pass 3: Blood Ink GLSL).
- * - Studio Environment escuro customizado via PMREMGenerator (faixas prata frias em cima + carmesim arterial por baixo).
- * - Corrente física massiva (scale 2.65, passo 0.65 * 2.65, transporte paralelo +Z, torção alternada 90°, zero colisão com textos).
- * - Estações 2 e 3 travadas (Pin / Dwell) com composições alternadas, Reticle Showcase e Adaga rotacionável com inércia/damping.
+ * Stage2Experience — Etapa 2 Chiaroscuro em Three.js (Trilho Triplo + Frustum + Parallel Transport + Blood Ink)
+ * - Único WebGLRenderer compartilhado (Pass 1: Névoa GLSL Obsidiana/Carmesim; Pass 2: Corrente InstancedMesh [1 draw call] + Adaga 3D; Pass 3: Blood Ink GLSL).
+ * - Studio Environment escuro customizado via PMREMGenerator (sem RoomEnvironment claro).
+ * - Trilho triplo coordenado (chainCurve, cameraPosCurve, cameraTargetCurve) calibrado pelo Frustum (FOV 42° base, Z=12.5).
+ * - Orientação da corrente via Parallel Transport (Quaternion.setFromUnitVectors, zero gimbal flip), passo uniforme 0.65 * linkScale e torção alternada 90°.
+ * - Banking sutil (±2.5°), respiração de FOV (42° -> 45°), micro-parallax de mouse, easing fluido nos 4 últimos elos e oscilação amortecida de peso.
  */
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-6';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-7';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -26,17 +27,37 @@ const easeInOutPower2 = (t) => {
 
 const FRAME_Y = Object.freeze({
   1: 0,
-  2: -24,
-  3: -50,
-  4: -76,
-  5: -102,
+  2: -18,
+  3: -36,
+  4: -54,
+  5: -72,
 });
 
-const CHAIN_LINK_SCALE = 2.65;
-const CHAIN_LINK_STEP = 0.65 * CHAIN_LINK_SCALE;
-const TONE_MAPPING_EXPOSURE = 0.96;
+const CAM_BASE_Z = 12.5;
+const BASE_FOV_DEG = 42;
+const FLIGHT_FOV_DEG = 45;
+const REF_ASPECT = 16 / 9;
+const TAN_HALF_BASE_FOV = Math.tan(THREE.MathUtils.degToRad(BASE_FOV_DEG * 0.5));
+const MAX_BANK_RAD = THREE.MathUtils.degToRad(2.5);
 
-// Pass 1: Quad de fundo atmosférico (Obsidiana + Névoa volumétrica carmesim + Silhueta horizonte + Grão 35mm)
+const CHAIN_LINK_SCALE = 2.05;
+const CHAIN_LINK_STEP = 0.65 * CHAIN_LINK_SCALE;
+const TONE_MAPPING_EXPOSURE = 0.94;
+
+/**
+ * Converte coordenadas normalizadas de tela (NDC -1..+1) em posição 3D exata à distância dz da câmera base.
+ * @param {number} stationY
+ * @param {number} ndcX
+ * @param {number} ndcY
+ * @param {number} dz
+ */
+function ndcToWorld(stationY, ndcX, ndcY, dz) {
+  const halfH = dz * TAN_HALF_BASE_FOV;
+  const halfW = halfH * REF_ASPECT;
+  return new THREE.Vector3(ndcX * halfW, stationY + ndcY * halfH, CAM_BASE_Z - dz);
+}
+
+// Pass 1: Quad atmosférico em GLSL puro (Obsidiana + Névoa fBm Carmesim + Silhueta Horizonte + Grão 35mm)
 const ATMOSPHERE_VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -89,41 +110,40 @@ const ATMOSPHERE_FRAG = /* glsl */ `
     float aspect = uResolution.x / max(1.0, uResolution.y);
     vec2 aspectUv = vec2((vUv.x - 0.5) * aspect, vUv.y - 0.5);
 
-    // Base obsidiana profunda
-    vec3 colObsidianTop = vec3(0.012, 0.012, 0.018);
-    vec3 colObsidianLow = vec3(0.032, 0.016, 0.022);
+    // Base obsidiana (#040406 -> #070609)
+    vec3 colObsidianTop = vec3(0.016, 0.016, 0.024);
+    vec3 colObsidianLow = vec3(0.028, 0.024, 0.035);
     vec3 col = mix(colObsidianLow, colObsidianTop, smoothstep(0.0, 0.88, vUv.y));
 
-    // Névoa volumétrica lenta (domain-warped fBm)
+    // Fumaça volumétrica lenta tingida por carmesim escuro (#3B0408 -> #7F0D14)
     float t = uTime * 0.045;
     vec2 q = vec2(
       fbm(aspectUv * 1.45 + vec2(t, -t * 0.6)),
       fbm(aspectUv * 1.35 + vec2(-t * 0.5, t * 0.8) + vec2(3.7, 2.1))
     );
     float mist = fbm(aspectUv * 1.85 + q * 1.35 + vec2(t * 0.4, 0.0));
-    mist = smoothstep(0.24, 0.84, mist);
+    mist = smoothstep(0.22, 0.84, mist);
 
-    // Brilho atmosférico carmesim no horizonte inferior + atrás das zonas focais
-    float horizonBand = exp(-max(0.0, vUv.y - 0.04) * 4.4) * uHorizonStrength;
+    float horizonBand = exp(-max(0.0, vUv.y - 0.04) * 4.2) * uHorizonStrength;
     float horizonSide = smoothstep(-0.3, 0.95, vUv.x) * 0.42 + 0.58;
 
     vec2 d1 = (vUv - uCrimsonFocus) * vec2(aspect, 1.0);
-    float bloom1 = exp(-dot(d1, d1) * 3.1);
+    float bloom1 = exp(-dot(d1, d1) * 3.0);
 
     vec2 d2 = (vUv - uSecondaryFocus) * vec2(aspect, 1.0);
-    float bloom2 = exp(-dot(d2, d2) * 3.8) * 0.72;
+    float bloom2 = exp(-dot(d2, d2) * 3.6) * 0.72;
 
     vec3 crimsonDark = vec3(0.231, 0.016, 0.031);   // #3B0408
     vec3 crimsonGlow = vec3(0.498, 0.051, 0.078);   // #7F0D14
     vec3 crimsonEdge = vec3(0.659, 0.075, 0.106);   // #A8131B
 
-    float cloudEnergy = mist * (0.18 + horizonBand * horizonSide * 1.15 + bloom1 * 0.92 + bloom2 * 0.78);
+    float cloudEnergy = mist * (0.20 + horizonBand * horizonSide * 1.15 + bloom1 * 0.94 + bloom2 * 0.80);
     vec3 fogTint = mix(crimsonDark, crimsonGlow, smoothstep(0.15, 0.75, cloudEnergy));
     fogTint = mix(fogTint, crimsonEdge, smoothstep(0.68, 1.25, cloudEnergy) * 0.55);
 
-    col += fogTint * cloudEnergy * 0.74;
+    col += fogTint * cloudEnergy * 0.78;
 
-    // Silhueta escura de montanhas/terreno na borda inferior (últimos 11%) com rim carmesim
+    // Silhueta escura orgânica na borda inferior com rim carmesim
     float ridgeN = noise(vec2(vUv.x * 5.5 + 1.2, 0.35)) * 0.052 +
                    noise(vec2(vUv.x * 16.0, 2.8)) * 0.016;
     float ridgeY = 0.055 + ridgeN;
@@ -132,7 +152,7 @@ const ATMOSPHERE_FRAG = /* glsl */ `
     col = mix(col, vec3(0.012, 0.008, 0.010), terrainMask * 0.92);
     col += crimsonEdge * ridgeRim * 0.36;
 
-    // Vinheta cinematográfica + grão 35mm ultra-sutil (~0.025)
+    // Vinheta cinematográfica + grão 35mm (~0.025)
     float vigDist = length((vUv - 0.5) * vec2(1.08, 1.16));
     float vig = 1.0 - smoothstep(0.36, 0.95, vigDist) * 0.62;
     col *= vig;
@@ -144,7 +164,7 @@ const ATMOSPHERE_FRAG = /* glsl */ `
   }
 `;
 
-// Pass 3: Blood Ink Viscous Liquid Shader (GLSL puro nas 5 máscaras empacotadas lossless)
+// Pass 3: Blood Ink Viscous Liquid Shader (GLSL puro nas 5 máscaras lossless)
 const BLOOD_INK_VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -235,11 +255,12 @@ const BLOOD_INK_FRAG = /* glsl */ `
     float hy = fluidHeight(vUv + eps.yx);
     vec3 N = normalize(vec3((h - hx) * 8.2, (h - hy) * 8.2, 0.21));
 
+    // Micro-distorção orgânica na UV da máscara
     vec2 warpedMaskUv = rotUv + N.xy * 0.008;
     float maskVal = sampleMask(warpedMaskUv);
     if (maskVal <= 0.012) discard;
 
-    // Dissolve radial do centro do impacto para os respingos externos
+    // Dissolve orgânico do núcleo do impacto para os respingos externos
     float radial = length(rotUv - 0.5) * 1.42;
     float organicSpread = mix(0.0, 1.38, smoothstep(0.0, 0.84, p));
     float dissolveNoise = (h - 0.5) * 0.28 + maskVal * 0.48;
@@ -249,23 +270,23 @@ const BLOOD_INK_FRAG = /* glsl */ `
     float alpha = smoothstep(0.14, 0.62, maskVal) * reveal * 0.94;
     if (alpha <= 0.01) discard;
 
-    // Paleta arterial rica e densa: vales #160204 -> corpo #7A0810 / #A8131B -> especular #FFE4E6
+    // Paleta arterial: vales #160204 -> corpo #7A0810 / #A8131B -> cristas úmidas #FFE4E6
     vec3 colValley = vec3(0.086, 0.008, 0.016);    // #160204
-    vec3 colMid = vec3(0.490, 0.035, 0.068);       // #7D0911
-    vec3 colRich = vec3(0.680, 0.082, 0.112);      // #AD151C
+    vec3 colMid = vec3(0.478, 0.031, 0.063);       // #7A0810
+    vec3 colRich = vec3(0.659, 0.075, 0.106);      // #A8131B
     vec3 colHighlight = vec3(1.000, 0.894, 0.902); // #FFE4E6
 
     vec3 bodyCol = mix(colValley, colMid, smoothstep(0.14, 0.56, h));
     bodyCol = mix(bodyCol, colRich, smoothstep(0.50, 0.88, h));
 
-    // Especular úmido estreito (brilho oleoso realista sem pontos estourados)
+    // Especular estreito (pow 32.0) + leve Fresnel nas cristas das ondas
     vec3 L = normalize(vec3(-0.35, 0.65, 0.72));
     vec3 V = vec3(0.0, 0.0, 1.0);
     vec3 H = normalize(L + V);
-    float spec = pow(max(dot(N, H), 0.0), 42.0);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6) * 0.14;
+    float spec = pow(max(dot(N, H), 0.0), 32.0);
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4) * 0.18;
 
-    vec3 finalRgb = bodyCol + colHighlight * (spec * 0.44 + fresnel * smoothstep(0.50, 0.90, h));
+    vec3 finalRgb = bodyCol + colHighlight * (spec * 0.48 + fresnel * smoothstep(0.48, 0.88, h));
     gl_FragColor = vec4(finalRgb, alpha);
   }
 `;
@@ -339,28 +360,53 @@ export class Stage2Experience {
     this.crimsonAccentLight = null;
     this.crimsonAccentTargetX = 0;
 
+    // Trilho triplo coordenado
+    /** @type {THREE.CatmullRomCurve3 | null} */
+    this.chainCurve = null;
+    /** @type {THREE.CatmullRomCurve3 | null} */
+    this.cameraPosCurve = null;
+    /** @type {THREE.CatmullRomCurve3 | null} */
+    this.cameraTargetCurve = null;
+
+    this.camTargetRailU = 0;
+    this.camTargetFov = BASE_FOV_DEG;
+    this.camTargetBank = 0;
+    this.camPosDamped = new THREE.Vector3(0, FRAME_Y[1], CAM_BASE_Z);
+    this.camLookDamped = new THREE.Vector3(0, FRAME_Y[1], 0);
+    this.camFovDamped = BASE_FOV_DEG;
+    this.camBankDamped = 0;
+    this._desiredCamPos = new THREE.Vector3();
+    this._desiredCamLook = new THREE.Vector3();
+
+    // Corrente & Física
     /** @type {THREE.InstancedMesh | null} */
     this.chainMesh = null;
-    this.chainMatrices = [];
+    /** @type {Array<{ pos: THREE.Vector3, quat: THREE.Quaternion, normal: THREE.Vector3, baseMatrix: THREE.Matrix4 }>} */
+    this.chainLinksData = [];
     this.totalLinks = 0;
+    this.exactLinks = 0;
     this.revealedLinks = 0;
-    this.lastScaledTipIdx = -1;
-    this.zMin = 0;
-    this.zMax = 0;
+    /** @type {Set<number>} */
+    this.dirtyLinkIndices = new Set();
     this.frameChainEnds = { 1: 0.18, 2: 0.42, 3: 0.64, 4: 0.86, 5: 1.0 };
+    this.frameDzStats = {};
+    this.prevScrollProgress = 0;
+    this.chainSwayPos = 0;
+    this.chainSwayVel = 0;
 
+    // Adaga 3D
     /** @type {THREE.Group | null} */
     this.daggerPivot = null;
     this.daggerLoaded = false;
     this.daggerSide = 'left';
-    this.daggerBaseRotZ = 0.52;
-    this.daggerBaseRotY = 0.25;
+    this.daggerBaseRotZ = 2.58;
+    this.daggerBaseRotY = 0.36;
     this.daggerProgress = 0;
     this.daggerInteraction = {
       dragging: false,
       lastX: 0,
       lastY: 0,
-      rotY: 0.25,
+      rotY: 0.22,
       rotX: 0.08,
       velY: 0,
       velX: 0,
@@ -380,12 +426,11 @@ export class Stage2Experience {
     this.mouseY = 0;
     this.inkProgressByFrame = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
 
-    this._crimsonFocus = new THREE.Vector2(0.55, 0.28);
-    this._secondaryFocus = new THREE.Vector2(0.5, 0.14);
-    this._horizonStrength = 1.15;
+    this._crimsonFocus = new THREE.Vector2(0.56, 0.28);
+    this._secondaryFocus = new THREE.Vector2(0.50, 0.14);
+    this._horizonStrength = 1.25;
 
     this._dummyMatrix = new THREE.Matrix4();
-    this._dummyQuat = new THREE.Quaternion();
     this._dummyPos = new THREE.Vector3();
     this._dummyScale = new THREE.Vector3();
 
@@ -396,7 +441,7 @@ export class Stage2Experience {
   }
 
   /**
-   * Gera Studio Environment escuro via PMREMGenerator com faixas frias no topo e carmesim arterial por baixo.
+   * Studio Environment escuro customizado via PMREMGenerator (sem RoomEnvironment lavado).
    * @param {THREE.WebGLRenderer} renderer
    */
   buildDarkStudioEnv(renderer) {
@@ -423,13 +468,13 @@ export class Stage2Experience {
       tempMats.push(mat);
     };
 
-    // 2 faixas finas prata-frias no topo/lateral para recortar chanfros do aço e lâmina
-    addStrip(16.0, 2.2, [-4.5, 9.5, 5.5], 0xe6eef8, 9.5);
-    addStrip(12.0, 1.6, [8.5, 6.5, -4.0], 0xdce6f2, 7.2);
+    // 2 faixas finas frias prata-branca (#DCE6F2) no topo/laterais superiores
+    addStrip(15.0, 1.8, [-4.8, 9.8, 5.2], 0xdce6f2, 9.2);
+    addStrip(11.5, 1.3, [8.6, 6.8, -4.2], 0xdce6f2, 6.8);
 
-    // 2 faixas amplas carmesim arterial por baixo/atrás para lamber apenas a face inferior do metal
-    addStrip(16.0, 4.2, [0.0, -9.5, -2.5], 0x991118, 3.6);
-    addStrip(14.0, 3.8, [4.0, -6.5, -9.5], 0x7a080e, 3.2);
+    // 2 faixas amplas carmesim arterial profundo (#7A080E / #B91C1C) por baixo e atrás
+    addStrip(17.0, 4.6, [0.0, -9.4, -2.5], 0xb91c1c, 3.8);
+    addStrip(15.0, 4.2, [4.0, -6.4, -9.5], 0x7a080e, 3.4);
 
     const pmremRT = pmrem.fromScene(studioScene, 0.03);
 
@@ -439,6 +484,106 @@ export class Stage2Experience {
     this.pmremGen = pmrem;
     this.envMapTex = pmremRT.texture;
     return this.envMapTex;
+  }
+
+  /**
+   * Constrói o trilho triplo coordenado: cameraPosCurve, cameraTargetCurve e chainCurve calibrada pelo Frustum.
+   */
+  buildTripleRailCurves() {
+    // 1. Trilhos da câmera (9 pontos = estações exatas em t = 0, 0.25, 0.50, 0.75, 1.0)
+    const camPosPoints = [
+      new THREE.Vector3(0.0, FRAME_Y[1], CAM_BASE_Z),
+      new THREE.Vector3(1.15, (FRAME_Y[1] + FRAME_Y[2]) * 0.5, CAM_BASE_Z + 1.8),
+      new THREE.Vector3(0.0, FRAME_Y[2], CAM_BASE_Z),
+      new THREE.Vector3(-0.95, (FRAME_Y[2] + FRAME_Y[3]) * 0.5, CAM_BASE_Z + 1.7),
+      new THREE.Vector3(0.0, FRAME_Y[3], CAM_BASE_Z),
+      new THREE.Vector3(1.25, (FRAME_Y[3] + FRAME_Y[4]) * 0.5, CAM_BASE_Z + 2.0),
+      new THREE.Vector3(0.0, FRAME_Y[4], CAM_BASE_Z),
+      new THREE.Vector3(0.85, (FRAME_Y[4] + FRAME_Y[5]) * 0.5, CAM_BASE_Z + 2.2),
+      new THREE.Vector3(0.0, FRAME_Y[5], CAM_BASE_Z),
+    ];
+
+    const camTargetPoints = [
+      new THREE.Vector3(0.0, FRAME_Y[1], 0.0),
+      new THREE.Vector3(0.65, (FRAME_Y[1] + FRAME_Y[2]) * 0.5, -2.5),
+      new THREE.Vector3(0.0, FRAME_Y[2], 0.0),
+      new THREE.Vector3(-0.55, (FRAME_Y[2] + FRAME_Y[3]) * 0.5, -2.0),
+      new THREE.Vector3(0.0, FRAME_Y[3], 0.0),
+      new THREE.Vector3(0.60, (FRAME_Y[3] + FRAME_Y[4]) * 0.5, -2.5),
+      new THREE.Vector3(0.0, FRAME_Y[4], 0.0),
+      new THREE.Vector3(0.45, (FRAME_Y[4] + FRAME_Y[5]) * 0.5, -2.5),
+      new THREE.Vector3(0.0, FRAME_Y[5], 0.0),
+    ];
+
+    this.cameraPosCurve = new THREE.CatmullRomCurve3(camPosPoints, false, 'centripetal', 0.5);
+    this.cameraTargetCurve = new THREE.CatmullRomCurve3(camTargetPoints, false, 'centripetal', 0.5);
+
+    // 2. Corrente calibrada pelo Frustum em cada estação (s2-trajectory-map.webp + s2-frame-1..5.png)
+    const chainPoints = [
+      // 0..4 — Frame 1 (Y = 0): Close inferior-esquerdo -> arco superior -> névoa fundo direito
+      ndcToWorld(FRAME_Y[1], -1.20, -1.08, 3.8),
+      ndcToWorld(FRAME_Y[1], -0.82, -0.78, 4.2),
+      ndcToWorld(FRAME_Y[1], -0.10, 0.35, 6.5),
+      ndcToWorld(FRAME_Y[1], 0.52, 0.24, 13.0),
+      ndcToWorld(FRAME_Y[1], 1.12, 0.15, 21.0),
+
+      // 5 — Transição 1 -> 2: Arco largo ao fundo
+      ndcToWorld((FRAME_Y[1] + FRAME_Y[2]) * 0.5, 0.62, 0.0, 20.0),
+
+      // 6..10 — Frame 2 (Y = -18): Topo-centro-esq -> cima Portal 01 -> borda direita -> sai além base-dir
+      ndcToWorld(FRAME_Y[2], -0.18, 0.92, 14.0),
+      ndcToWorld(FRAME_Y[2], 0.45, 0.86, 8.8),
+      ndcToWorld(FRAME_Y[2], 0.88, 0.14, 5.6),
+      ndcToWorld(FRAME_Y[2], 0.78, -0.75, 4.5),
+      ndcToWorld(FRAME_Y[2], 0.30, -1.16, 5.4),
+
+      // 11 — Transição 2 -> 3 (Under-Dive)
+      ndcToWorld((FRAME_Y[2] + FRAME_Y[3]) * 0.5, -0.18, 0.0, 16.5),
+
+      // 12..17 — Frame 3 (Y = -36): Topo-esq fundo -> borda esquerda -> varre rodapé até sair base-dir
+      ndcToWorld(FRAME_Y[3], -0.28, 0.94, 14.0),
+      ndcToWorld(FRAME_Y[3], -0.82, 0.56, 7.2),
+      ndcToWorld(FRAME_Y[3], -0.86, 0.0, 5.5),
+      ndcToWorld(FRAME_Y[3], -0.45, -0.82, 4.4),
+      ndcToWorld(FRAME_Y[3], 0.35, -0.86, 4.6),
+      ndcToWorld(FRAME_Y[3], 1.15, -1.12, 7.2),
+
+      // 18 — Transição 3 -> 4 (Corkscrew na névoa)
+      ndcToWorld((FRAME_Y[3] + FRAME_Y[4]) * 0.5, 0.55, 0.0, 19.0),
+
+      // 19..24 — Frame 4 (Y = -54): Arco monumental direita -> base-direita -> mergulho visível fundo esq
+      ndcToWorld(FRAME_Y[4], -0.14, 0.94, 14.0),
+      ndcToWorld(FRAME_Y[4], 0.58, 0.76, 7.4),
+      ndcToWorld(FRAME_Y[4], 0.80, -0.25, 4.6),
+      ndcToWorld(FRAME_Y[4], 0.35, -0.85, 4.3),
+      ndcToWorld(FRAME_Y[4], -0.65, -0.72, 18.0),
+      ndcToWorld(FRAME_Y[4], -1.14, -0.88, 20.5),
+
+      // 25 — Transição 4 -> 5: Cauda profunda arqueia acima do Frame 5 na névoa até o topo-direito
+      ndcToWorld(-60.5, 0.55, 0.0, 22.0),
+
+      // 26..30 — Frame 5 (Y = -72): Entra na névoa topo-direita -> rasga diagonal até explode além base-esquerda
+      ndcToWorld(FRAME_Y[5], 1.04, 0.88, 21.5),
+      ndcToWorld(FRAME_Y[5], 0.42, 0.34, 12.5),
+      ndcToWorld(FRAME_Y[5], -0.08, -0.10, 7.2),
+      ndcToWorld(FRAME_Y[5], -0.78, -0.78, 4.2),
+      ndcToWorld(FRAME_Y[5], -1.36, -1.26, 3.6),
+    ];
+
+    this.chainCurve = new THREE.CatmullRomCurve3(chainPoints, false, 'centripetal', 0.5);
+
+    const cumChord = [0];
+    for (let i = 1; i < chainPoints.length; i++) {
+      cumChord.push(cumChord[i - 1] + chainPoints[i].distanceTo(chainPoints[i - 1]));
+    }
+    const totalChord = Math.max(1e-4, cumChord[cumChord.length - 1]);
+    this.frameChainEnds = {
+      1: cumChord[4] / totalChord,
+      2: cumChord[10] / totalChord,
+      3: cumChord[17] / totalChord,
+      4: cumChord[24] / totalChord,
+      5: 1.0,
+    };
   }
 
   async init() {
@@ -489,52 +634,60 @@ export class Stage2Experience {
 
     // Pass 2: Cena 3D principal (Corrente Massiva + Adaga Heroica + FogExp2)
     const scene3d = new THREE.Scene();
-    scene3d.fog = new THREE.FogExp2(0x050203, 0.030);
-    const camera3d = new THREE.PerspectiveCamera(42, this.width / Math.max(1, this.height), 0.1, 160);
-    camera3d.position.set(0, FRAME_Y[1], 12.2);
+    scene3d.fog = new THREE.FogExp2(0x050304, 0.036);
+    const camera3d = new THREE.PerspectiveCamera(
+      BASE_FOV_DEG,
+      this.width / Math.max(1, this.height),
+      0.1,
+      160
+    );
+    camera3d.position.set(0, FRAME_Y[1], CAM_BASE_Z);
+    camera3d.lookAt(0, FRAME_Y[1], 0);
     this.scene3d = scene3d;
     this.camera3d = camera3d;
 
     scene3d.environment = this.buildDarkStudioEnv(renderer);
-    scene3d.environmentIntensity = 1.05;
+    scene3d.environmentIntensity = 1.0;
 
-    // Rig de luzes chiaroscuro: prata fria na frente/topo + carmesim APENAS por baixo e atrás
+    // Rig de luzes chiaroscuro acompanhando a câmera
     const lightRig = new THREE.Group();
     scene3d.add(lightRig);
     this.lightRig = lightRig;
 
-    const keyRimSilver = new THREE.DirectionalLight(0xe6f0ff, 4.4);
-    keyRimSilver.position.set(-7.5, 10.5, 6.0);
+    // Rim/Key light fria (#E2ECFF) superior-traseira para fio prata nos chanfros e lâmina
+    const keyRimSilver = new THREE.DirectionalLight(0xe2ecff, 4.3);
+    keyRimSilver.position.set(-7.5, 10.2, 5.8);
     keyRimSilver.target.position.set(0, 0, 0);
     lightRig.add(keyRimSilver);
     lightRig.add(keyRimSilver.target);
 
-    const sideRimSilver = new THREE.DirectionalLight(0xdce6f2, 2.5);
+    const sideRimSilver = new THREE.DirectionalLight(0xdce6f2, 2.35);
     sideRimSilver.position.set(8.5, 5.5, -6.5);
     sideRimSilver.target.position.set(0, 0, 0);
     lightRig.add(sideRimSilver);
     lightRig.add(sideRimSilver.target);
 
-    const bevelFillSilver = new THREE.DirectionalLight(0xd0dcf0, 1.45);
-    bevelFillSilver.position.set(2.5, 4.8, 9.5);
+    const bevelFillSilver = new THREE.DirectionalLight(0xd0dcf0, 1.3);
+    bevelFillSilver.position.set(2.4, 4.8, 9.2);
     bevelFillSilver.target.position.set(0, 0, 0);
     lightRig.add(bevelFillSilver);
     lightRig.add(bevelFillSilver.target);
 
-    // Luz carmesim posicionada abaixo e atrás (recorte quente sem manchar a frente da adaga)
-    const crimsonUnderLight = new THREE.PointLight(0xb91118, 42, 36, 1.55);
-    crimsonUnderLight.position.set(0, -6.6, -2.6);
+    // 2 PointLights carmesim (#991118) por baixo/trás recortando elos inferiores e aquecendo o cabo de couro
+    const crimsonUnderLight = new THREE.PointLight(0x991118, 44, 34, 1.5);
+    crimsonUnderLight.position.set(0, -6.2, -2.8);
     lightRig.add(crimsonUnderLight);
 
-    const crimsonAccentLight = new THREE.PointLight(0x991118, 28, 28, 1.5);
-    crimsonAccentLight.position.set(-4.5, -3.4, -3.5);
+    const crimsonAccentLight = new THREE.PointLight(0x991118, 32, 26, 1.45);
+    crimsonAccentLight.position.set(-4.0, -3.0, -3.5);
     lightRig.add(crimsonAccentLight);
     this.crimsonAccentLight = crimsonAccentLight;
 
-    // Pass 3: Cena ortográfica para os planos GLSL de Blood Ink
+    // Pass 3: Cena ortográfica para planos GLSL Blood Ink
     this.inkScene = new THREE.Scene();
     this.inkCamera = new THREE.OrthographicCamera(0, this.width, this.height, 0, -10, 10);
 
+    this.buildTripleRailCurves();
     this.registerListeners();
 
     await Promise.all([
@@ -593,7 +746,7 @@ export class Stage2Experience {
   }
 
   async buildChainAndDagger() {
-    if (!this.scene3d || this.disposed) return;
+    if (!this.scene3d || !this.chainCurve || this.disposed) return;
     const loader = new GLTFLoader();
 
     const [chainGltf, daggerGltf] = await Promise.all([
@@ -603,7 +756,7 @@ export class Stage2Experience {
 
     if (this.disposed) return;
 
-    // 1. Corrente massiva em InstancedMesh único (1 draw call, aço forjado escurecido)
+    // 1. Corrente InstancedMesh única com Parallel Transport anti-torção (Quaternion.setFromUnitVectors)
     /** @type {THREE.Mesh | null} */
     let linkSourceMesh = null;
     chainGltf.scene.traverse((obj) => {
@@ -621,127 +774,72 @@ export class Stage2Experience {
       );
       if (mat) {
         if ('color' in mat && mat.color) {
-          mat.color.set('#68707d');
+          mat.color.set('#383c44');
         }
-        if ('metalness' in mat) mat.metalness = 0.9;
-        if ('roughness' in mat) mat.roughness = 0.4;
-        if ('envMapIntensity' in mat) mat.envMapIntensity = 1.58;
+        if ('metalness' in mat) mat.metalness = 0.90;
+        if ('roughness' in mat) mat.roughness = 0.36;
+        if ('envMapIntensity' in mat) mat.envMapIntensity = 1.55;
       }
 
-      // Curva 3D verdadeira com profundidade Z extrema (zero colisão com textos e sem pontas soltas)
-      const points = [
-        // 0..4 — Frame 1 (Y = 0): Colossal foreground esquerda -> estende além da borda direita na névoa
-        new THREE.Vector3(-4.2, -2.0, 6.8),
-        new THREE.Vector3(-1.3, 1.4, 4.2),
-        new THREE.Vector3(2.2, 2.2, -1.5),
-        new THREE.Vector3(11.5, 1.4, -11.5),
-        new THREE.Vector3(24.0, 0.2, -20.5),
-
-        // 5 — Viagem 1 -> 2
-        new THREE.Vector3(8.5, -10.5, -14.5),
-
-        // 6..10 — Frame 2 (Y = -24): Entra alto direita -> abraça borda direita extrema -> sai base direita
-        new THREE.Vector3(-1.8, -19.2, -3.5),
-        new THREE.Vector3(4.4, -19.6, 1.8),
-        new THREE.Vector3(6.8, -22.8, 3.6),
-        new THREE.Vector3(5.8, -26.2, 5.2),
-        new THREE.Vector3(1.9, -27.5, 6.4),
-
-        // 11 — Viagem 2 -> 3
-        new THREE.Vector3(-1.4, -36.5, -4.0),
-
-        // 12..16 — Frame 3 (Y = -50): Entra topo-esquerda -> abraça borda esquerda extrema -> varre rodapé até saída direita
-        new THREE.Vector3(-2.0, -44.6, -1.6),
-        new THREE.Vector3(-6.8, -46.8, 2.2),
-        new THREE.Vector3(-6.3, -50.6, 4.2),
-        new THREE.Vector3(-2.9, -53.2, 5.8),
-        new THREE.Vector3(4.8, -53.6, 6.2),
-
-        // 17 — Viagem 3 -> 4 (contorna fundo direito para descer no Frame 4)
-        new THREE.Vector3(8.5, -62.5, -6.5),
-
-        // 18..22 — Frame 4 (Y = -76): Arco colossal topo-direita -> flanco direito -> sai além da borda esquerda
-        new THREE.Vector3(0.6, -70.6, -4.8),
-        new THREE.Vector3(5.6, -72.0, 1.8),
-        new THREE.Vector3(6.6, -75.8, 4.4),
-        new THREE.Vector3(2.2, -79.5, 6.2),
-        new THREE.Vector3(-15.0, -80.4, -7.2),
-
-        // 23..24 — Viagem 4 -> 5 fora da tela pela esquerda até o canto inferior-esquerdo do Frame 5
-        new THREE.Vector3(-15.5, -94.0, -1.5),
-        new THREE.Vector3(-11.2, -106.4, 4.6),
-
-        // 25..29 — Frame 5 (Y = -102): Corte diagonal colossal inferior-esquerdo -> além da quina topo-direito
-        new THREE.Vector3(-6.2, -105.6, 5.8),
-        new THREE.Vector3(-2.2, -103.6, 3.6),
-        new THREE.Vector3(2.0, -100.8, -1.4),
-        new THREE.Vector3(9.2, -96.4, -9.8),
-        new THREE.Vector3(22.5, -89.8, -19.5),
-      ];
-
-      const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.45);
-      // Calcula o u real por comprimento de arco acumulado em cada ponto-chave
-      const cumChord = [0];
-      for (let i = 1; i < points.length; i++) {
-        cumChord.push(cumChord[i - 1] + points[i].distanceTo(points[i - 1]));
-      }
-      const totalChord = Math.max(1e-4, cumChord[cumChord.length - 1]);
-      this.frameChainEnds = {
-        1: cumChord[4] / totalChord,
-        2: cumChord[10] / totalChord,
-        3: cumChord[16] / totalChord,
-        4: cumChord[22] / totalChord,
-        5: 1.0,
-      };
+      const curve = this.chainCurve;
       const totalLength = curve.getLength();
-      const count = Math.max(1, Math.floor(totalLength / CHAIN_LINK_STEP));
+      const count = Math.max(1, Math.ceil(totalLength / CHAIN_LINK_STEP));
       const instMesh = new THREE.InstancedMesh(geo, mat, count);
       instMesh.castShadow = false;
       instMesh.receiveShadow = false;
       instMesh.frustumCulled = false;
 
       const localZ = new THREE.Vector3(0, 0, 1);
+      const qDelta = new THREE.Quaternion();
       const qAlign = new THREE.Quaternion();
       const qTwist = new THREE.Quaternion();
-      const mat4 = new THREE.Matrix4();
       const pos = new THREE.Vector3();
       const tangent = new THREE.Vector3();
-      const linkScaleVec = new THREE.Vector3(CHAIN_LINK_SCALE, CHAIN_LINK_SCALE, CHAIN_LINK_SCALE);
-
-      let prevNormal = new THREE.Vector3(0, 1, 0);
-      const orthoBinormal = new THREE.Vector3();
+      const prevTangent = new THREE.Vector3();
+      const normal = new THREE.Vector3(0, 1, 0);
+      const binormal = new THREE.Vector3();
       const basisMat = new THREE.Matrix4();
-      const rotXVec = new THREE.Vector3();
+      const baseMatrix = new THREE.Matrix4();
+      const scaleVec = new THREE.Vector3(CHAIN_LINK_SCALE, CHAIN_LINK_SCALE, CHAIN_LINK_SCALE);
 
-      this.zMin = Infinity;
-      this.zMax = -Infinity;
-      this.chainMatrices = [];
-
+      this.chainLinksData = [];
       for (let i = 0; i < count; i++) {
         const u = clamp01((i * CHAIN_LINK_STEP) / totalLength);
         curve.getPointAt(u, pos);
         curve.getTangentAt(u, tangent).normalize();
 
-        if (pos.z < this.zMin) this.zMin = pos.z;
-        if (pos.z > this.zMax) this.zMax = pos.z;
-
-        // Transporte paralelo (Bishop frame) mantendo encaixe sem torções bruscas
-        rotXVec.copy(prevNormal).addScaledVector(tangent, -prevNormal.dot(tangent));
-        if (rotXVec.lengthSq() < 1e-6) {
-          rotXVec.set(1, 0, 0).cross(tangent);
+        if (i === 0) {
+          // Ortonormaliza normal inicial em relação à tangente 0
+          normal.set(0, 1, 0);
+          if (Math.abs(normal.dot(tangent)) > 0.95) {
+            normal.set(1, 0, 0);
+          }
+          normal.addScaledVector(tangent, -normal.dot(tangent)).normalize();
+          prevTangent.copy(tangent);
+        } else {
+          // Parallel Transport passo a passo via rotação mínima entre tangentes consecutivas
+          qDelta.setFromUnitVectors(prevTangent, tangent);
+          normal.applyQuaternion(qDelta);
+          normal.addScaledVector(tangent, -normal.dot(tangent)).normalize();
+          prevTangent.copy(tangent);
         }
-        rotXVec.normalize();
-        orthoBinormal.crossVectors(tangent, rotXVec).normalize();
-        prevNormal.copy(rotXVec);
 
-        basisMat.makeBasis(rotXVec, orthoBinormal, tangent);
+        binormal.crossVectors(tangent, normal).normalize();
+        basisMat.makeBasis(normal, binormal, tangent);
         qAlign.setFromRotationMatrix(basisMat);
+
         qTwist.setFromAxisAngle(localZ, i % 2 === 0 ? 0 : Math.PI * 0.5);
         qAlign.multiply(qTwist);
 
-        mat4.compose(pos, qAlign, linkScaleVec);
-        this.chainMatrices.push(mat4.clone());
-        instMesh.setMatrixAt(i, mat4);
+        baseMatrix.compose(pos, qAlign, scaleVec);
+        instMesh.setMatrixAt(i, baseMatrix);
+
+        this.chainLinksData.push({
+          pos: pos.clone(),
+          quat: qAlign.clone(),
+          normal: normal.clone(),
+          baseMatrix: baseMatrix.clone(),
+        });
       }
 
       instMesh.count = 0;
@@ -749,6 +847,7 @@ export class Stage2Experience {
       this.chainMesh = instMesh;
       this.totalLinks = count;
       this.scene3d.add(instMesh);
+      this.computeFrameDzStats();
     }
 
     // 2. Adaga 3D no pivô nativo (0, 0, 0) da guarda
@@ -756,7 +855,7 @@ export class Stage2Experience {
     daggerPivot.visible = false;
 
     const daggerRoot = daggerGltf.scene;
-    daggerRoot.scale.setScalar(6.6);
+    daggerRoot.scale.setScalar(5.85);
     daggerRoot.traverse((obj) => {
       if (/** @type {any} */ (obj).isMesh) {
         const mesh = /** @type {THREE.Mesh} */ (obj);
@@ -765,8 +864,8 @@ export class Stage2Experience {
         const m = /** @type {THREE.MeshStandardMaterial} */ (
           Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
         );
-        if (m) {
-          if ('envMapIntensity' in m) m.envMapIntensity = 1.65;
+        if (m && 'envMapIntensity' in m) {
+          m.envMapIntensity = 1.6;
         }
       }
     });
@@ -775,6 +874,40 @@ export class Stage2Experience {
     this.daggerPivot = daggerPivot;
     this.daggerLoaded = true;
     this.scene3d.add(daggerPivot);
+  }
+
+  /**
+   * Pré-calcula min/max dz dos elos dentro do frustum de cada estação para telemetria exata.
+   */
+  computeFrameDzStats() {
+    /** @type {Record<number, { minDz: number, maxDz: number, visibleCount: number }>} */
+    const stats = {};
+    for (let f = 1; f <= 5; f++) {
+      const cy = FRAME_Y[f];
+      let minDz = Infinity;
+      let maxDz = -Infinity;
+      let visibleCount = 0;
+
+      for (let i = 0; i < this.chainLinksData.length; i++) {
+        const p = this.chainLinksData[i].pos;
+        const dz = CAM_BASE_Z - p.z;
+        if (dz <= 0.5 || dz > 26.0) continue;
+        const halfH = dz * TAN_HALF_BASE_FOV;
+        const halfW = halfH * REF_ASPECT;
+        if (Math.abs(p.y - cy) <= halfH * 1.15 && Math.abs(p.x) <= halfW * 1.15) {
+          if (dz < minDz) minDz = dz;
+          if (dz > maxDz) maxDz = dz;
+          visibleCount += 1;
+        }
+      }
+
+      stats[f] = {
+        minDz: minDz === Infinity ? 0 : Number(minDz.toFixed(2)),
+        maxDz: maxDz === -Infinity ? 0 : Number(maxDz.toFixed(2)),
+        visibleCount,
+      };
+    }
+    this.frameDzStats = stats;
   }
 
   async buildBloodInkPlanes() {
@@ -869,11 +1002,19 @@ export class Stage2Experience {
    */
   updateProgress(pStage2) {
     const p = clamp01(pStage2);
+    const deltaP = p - this.prevScrollProgress;
+    this.prevScrollProgress = p;
     this.currentProgress = p;
     this.pinned = false;
 
-    let camY = FRAME_Y[1];
-    let camZ = 12.2;
+    // Injeta impulso amortecido de peso na corrente proporcional ao movimento do scroll
+    if (Math.abs(deltaP) > 1e-5) {
+      this.chainSwayVel = clamp(this.chainSwayVel + deltaP * 18.0, -0.75, 0.75);
+    }
+
+    let camRailU = 0;
+    let flightFactor = 0;
+    let bankSign = 0;
     let chainFrac = 0;
     let frameOpacities = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     let showDagger = false;
@@ -885,24 +1026,22 @@ export class Stage2Experience {
     let f4Stage = { showcase: 0, editorial: 0, ink: 0 };
     let f5Stage = { showcase: 0, editorial: 0, ink: 0 };
 
-    // Foco atmosférico de névoa carmesim para cada frame (UV 0..1)
     let fX = 0.56;
     let fY = 0.28;
     let sX = 0.50;
     let sY = 0.14;
-    let horizonStrength = 1.15;
-    let accentX = 0.0;
+    let horizonStrength = 1.25;
+    let accentX = -1.2;
 
     const U = this.frameChainEnds;
+
     if (p < 0.15) {
-      // Frame 1: Abertura Dimensional (0.00 -> 0.15)
+      // Frame 1: Entrance (0.00 -> 0.15)
       const t = clamp01(p / 0.15);
       this.activeFrame = 1;
-      camY = FRAME_Y[1];
-      camZ = lerp(11.6, 12.6, easeOutPower3(t));
+      camRailU = 0.0;
       chainFrac = lerp(0.05, U[1], easeOutPower3(t));
-      const f1Vis = smoothstep(0.02, 0.20, t) * (1 - smoothstep(0.84, 1.0, t));
-      frameOpacities[1] = f1Vis;
+      frameOpacities[1] = smoothstep(0.02, 0.20, t) * (1 - smoothstep(0.84, 1.0, t));
       f1Ink = smoothstep(0.04, 0.24, t) * (1 - smoothstep(0.84, 1.0, t));
       fX = 0.56;
       fY = 0.28;
@@ -911,28 +1050,28 @@ export class Stage2Experience {
       horizonStrength = 1.25;
       accentX = -1.2;
     } else if (p < 0.23) {
-      // Viagem 1 -> 2
+      // Voo 1 -> 2
       const t = (p - 0.15) / 0.08;
       const e = easeInOutPower2(t);
       this.activeFrame = 2;
-      camY = lerp(FRAME_Y[1], FRAME_Y[2], e);
-      camZ = lerp(12.6, 14.5, e);
-      chainFrac = lerp(U[1], U[2] - 0.04, t);
+      camRailU = lerp(0.0, 0.25, e);
+      flightFactor = Math.sin(t * Math.PI);
+      bankSign = 1;
+      chainFrac = lerp(U[1], U[2], t);
       frameOpacities[2] = smoothstep(0.60, 1.0, t);
       fX = lerp(0.56, 0.62, e);
       fY = lerp(0.28, 0.44, e);
-      sX = lerp(0.50, 0.25, e);
+      sX = lerp(0.50, 0.24, e);
       sY = lerp(0.14, 0.46, e);
       horizonStrength = lerp(1.25, 0.85, e);
-      accentX = lerp(-1.2, -4.6, e);
+      accentX = lerp(-1.2, -3.9, e);
     } else if (p < 0.46) {
-      // Frame 2 (Estação Travada — Projeto 01): Adaga Esquerda | Vitrine + Blood Ink Direita
+      // Frame 2 (Estação 01 Travada — Pin / Dwell): Adaga Esq | Portal 01 + Blood Ink Dir
       const s = clamp01((p - 0.23) / 0.23);
       this.activeFrame = 2;
       this.pinned = true;
-      camY = FRAME_Y[2];
-      camZ = 14.5;
-      chainFrac = lerp(U[2] - 0.04, U[2], s);
+      camRailU = 0.25;
+      chainFrac = lerp(U[2], Math.min(U[3], U[2] + 0.03), s);
       frameOpacities[2] = 1 - smoothstep(0.90, 1.0, s);
 
       showDagger = true;
@@ -947,30 +1086,30 @@ export class Stage2Experience {
       sX = 0.24;
       sY = 0.46;
       horizonStrength = 0.85;
-      accentX = -4.6;
+      accentX = -3.9;
     } else if (p < 0.54) {
-      // Viagem 2 -> 3
+      // Voo 2 -> 3 (Under-Dive)
       const t = (p - 0.46) / 0.08;
       const e = easeInOutPower2(t);
       this.activeFrame = 3;
-      camY = lerp(FRAME_Y[2], FRAME_Y[3], e);
-      camZ = 14.5;
-      chainFrac = lerp(U[2], U[3] - 0.04, t);
+      camRailU = lerp(0.25, 0.50, e);
+      flightFactor = Math.sin(t * Math.PI);
+      bankSign = -1;
+      chainFrac = lerp(Math.min(U[3], U[2] + 0.03), U[3], t);
       frameOpacities[3] = smoothstep(0.60, 1.0, t);
-      fX = lerp(0.62, 0.36, e);
-      fY = lerp(0.44, 0.44, e);
+      fX = 0.36;
+      fY = 0.44;
       sX = lerp(0.24, 0.76, e);
       sY = lerp(0.46, 0.48, e);
       horizonStrength = 0.85;
-      accentX = lerp(-4.6, 4.6, e);
+      accentX = lerp(-3.9, 3.9, e);
     } else if (p < 0.76) {
-      // Frame 3 (Estação Travada — Projeto 02): Vitrine + Blood Ink Esquerda | Adaga Direita
+      // Frame 3 (Estação 02 Travada — Invertida): Portal 02 + Blood Ink Esq | Adaga Dir
       const s = clamp01((p - 0.54) / 0.22);
       this.activeFrame = 3;
       this.pinned = true;
-      camY = FRAME_Y[3];
-      camZ = 14.5;
-      chainFrac = lerp(U[3] - 0.04, U[3], s);
+      camRailU = 0.50;
+      chainFrac = lerp(U[3], Math.min(U[4], U[3] + 0.025), s);
       frameOpacities[3] = 1 - smoothstep(0.90, 1.0, s);
 
       showDagger = true;
@@ -985,16 +1124,17 @@ export class Stage2Experience {
       sX = 0.76;
       sY = 0.48;
       horizonStrength = 0.85;
-      accentX = 4.6;
+      accentX = 3.9;
     } else if (p < 0.89) {
-      // Viagem 3 -> 4 + Frame 4 (Estação 03)
+      // Voo 3 -> 4 (Corkscrew) + Frame 4 (Estação 03 — Soft Dwell)
       const t = clamp01((p - 0.76) / 0.13);
       this.activeFrame = 4;
       const moveFrac = smoothstep(0.0, 0.38, t);
       const e = easeInOutPower2(moveFrac);
-      camY = lerp(FRAME_Y[3], FRAME_Y[4], e);
-      camZ = 14.5;
-      chainFrac = lerp(U[3], U[4], smoothstep(0.0, 0.52, t));
+      camRailU = lerp(0.50, 0.75, e);
+      flightFactor = Math.sin(moveFrac * Math.PI);
+      bankSign = 1;
+      chainFrac = lerp(Math.min(U[4], U[3] + 0.025), U[4], smoothstep(0.0, 0.54, t));
       frameOpacities[4] = smoothstep(0.20, 0.42, t) * (1 - smoothstep(0.86, 1.0, t));
       f4Stage.showcase = smoothstep(0.18, 0.44, t);
       f4Stage.editorial = smoothstep(0.24, 0.48, t);
@@ -1005,15 +1145,16 @@ export class Stage2Experience {
       sX = lerp(0.76, 0.66, e);
       sY = lerp(0.48, 0.34, e);
       horizonStrength = 0.9;
-      accentX = lerp(4.6, 2.2, e);
+      accentX = lerp(3.9, 1.8, e);
     } else {
-      // Viagem 4 -> 5 + Frame 5 (Encerramento Diagonal)
+      // Voo 4 -> 5 + Frame 5 (Finale Diagonal)
       const t = clamp01((p - 0.89) / 0.11);
       this.activeFrame = 5;
       const moveFrac = smoothstep(0.0, 0.40, t);
       const e = easeInOutPower2(moveFrac);
-      camY = lerp(FRAME_Y[4], FRAME_Y[5], e);
-      camZ = 14.5;
+      camRailU = lerp(0.75, 1.0, e);
+      flightFactor = Math.sin(moveFrac * Math.PI);
+      bankSign = -0.85;
       chainFrac = lerp(U[4], U[5], easeOutPower3(smoothstep(0.0, 0.68, t)));
       frameOpacities[5] = smoothstep(0.20, 0.42, t);
       f5Stage.showcase = smoothstep(0.18, 0.46, t);
@@ -1025,16 +1166,13 @@ export class Stage2Experience {
       sX = lerp(0.66, 0.28, e);
       sY = lerp(0.34, 0.64, e);
       horizonStrength = lerp(0.9, 1.15, e);
-      accentX = lerp(2.2, -1.5, e);
+      accentX = lerp(1.8, -1.5, e);
     }
 
-    if (this.camera3d) {
-      this.camera3d.position.y = camY;
-      this.camera3d.position.z = camZ;
-    }
-    if (this.lightRig) {
-      this.lightRig.position.y = camY;
-    }
+    this.camTargetRailU = camRailU;
+    this.camTargetFov = lerp(BASE_FOV_DEG, FLIGHT_FOV_DEG, flightFactor);
+    this.camTargetBank = bankSign * flightFactor * MAX_BANK_RAD;
+
     this.crimsonAccentTargetX = accentX;
     if (this.crimsonAccentLight) {
       this.crimsonAccentLight.position.x = accentX;
@@ -1049,11 +1187,15 @@ export class Stage2Experience {
       this.bgMat.uniforms.uHorizonStrength.value = horizonStrength;
     }
 
-    this.updateChainReveal(chainFrac);
+    this.exactLinks = clamp(chainFrac, 0, 1) * this.totalLinks;
+    this.revealedLinks = Math.min(this.totalLinks, Math.ceil(this.exactLinks));
+    if (this.chainMesh) {
+      this.chainMesh.count = this.revealedLinks;
+    }
+    this.applyDynamicChainPose();
 
     this.daggerSide = daggerSide;
     this.daggerProgress = showDagger ? daggerReveal : 0;
-    this.updateDaggerPlacement(camY);
 
     if (this.hitboxEl) {
       const canDrag = this.visible && showDagger && daggerReveal > 0.35;
@@ -1076,46 +1218,67 @@ export class Stage2Experience {
   }
 
   /**
-   * @param {number} frac
+   * Aplica easing fluido nos últimos 4 elos revelados + oscilação física amortecida na ponta da corrente.
    */
-  updateChainReveal(frac) {
+  applyDynamicChainPose() {
     if (!this.chainMesh || !this.totalLinks) return;
-    const exact = clamp(frac, 0, 1) * this.totalLinks;
-    const revealed = Math.min(this.totalLinks, Math.ceil(exact));
-    const tipFrac = exact - Math.floor(exact);
 
-    if (
-      this.lastScaledTipIdx >= 0 &&
-      this.lastScaledTipIdx !== revealed - 1 &&
-      this.chainMatrices[this.lastScaledTipIdx]
-    ) {
-      this.chainMesh.setMatrixAt(this.lastScaledTipIdx, this.chainMatrices[this.lastScaledTipIdx]);
-      this.lastScaledTipIdx = -1;
+    this.dirtyLinkIndices.forEach((idx) => {
+      const data = this.chainLinksData[idx];
+      if (data) {
+        this.chainMesh?.setMatrixAt(idx, data.baseMatrix);
+      }
+    });
+    this.dirtyLinkIndices.clear();
+
+    const revealed = this.revealedLinks;
+    if (revealed <= 0) {
+      this.chainMesh.instanceMatrix.needsUpdate = true;
+      return;
     }
 
-    if (revealed > 0) {
-      const tipIdx = revealed - 1;
-      const baseMat = this.chainMatrices[tipIdx];
-      if (baseMat) {
-        const s =
-          tipIdx === this.totalLinks - 1 && exact >= this.totalLinks - 0.05
-            ? 1.0
-            : lerp(0.35, 1.0, tipFrac || 1.0);
-        baseMat.decompose(this._dummyPos, this._dummyQuat, this._dummyScale);
-        this._dummyScale.multiplyScalar(s);
-        this._dummyMatrix.compose(this._dummyPos, this._dummyQuat, this._dummyScale);
-        this.chainMesh.setMatrixAt(tipIdx, this._dummyMatrix);
-        this.lastScaledTipIdx = tipIdx;
+    const swayActive = Math.abs(this.chainSwayPos) > 0.0008;
+    const tipWindow = 4;
+    const swayWindow = swayActive ? 14 : tipWindow;
+    const startIdx = Math.max(0, revealed - swayWindow);
+    const completeChain = revealed >= this.totalLinks && this.exactLinks >= this.totalLinks - 0.02;
+
+    for (let i = startIdx; i < revealed; i++) {
+      const data = this.chainLinksData[i];
+      if (!data) continue;
+
+      const distFromTip = revealed - 1 - i;
+      let scaleFactor = 1.0;
+
+      if (!completeChain && distFromTip < tipWindow) {
+        const localFrac = clamp01((this.exactLinks - i) / 1.85);
+        scaleFactor = lerp(0.32, 1.0, easeOutPower3(localFrac));
+      }
+
+      let swayOffset = 0;
+      if (swayActive) {
+        const weightFactor = 1.0 - clamp01(distFromTip / swayWindow);
+        swayOffset =
+          Math.sin(i * 0.48 - this.elapsedTime * 2.4) *
+          this.chainSwayPos *
+          0.11 *
+          weightFactor;
+      }
+
+      if (scaleFactor < 0.999 || Math.abs(swayOffset) > 0.0005) {
+        this._dummyPos.copy(data.pos).addScaledVector(data.normal, swayOffset);
+        this._dummyScale.setScalar(CHAIN_LINK_SCALE * scaleFactor);
+        this._dummyMatrix.compose(this._dummyPos, data.quat, this._dummyScale);
+        this.chainMesh.setMatrixAt(i, this._dummyMatrix);
+        this.dirtyLinkIndices.add(i);
       }
     }
 
-    this.chainMesh.count = revealed;
     this.chainMesh.instanceMatrix.needsUpdate = true;
-    this.revealedLinks = revealed;
   }
 
   /**
-   * Posiciona Adaga 3D em pose diagonal heroica no Frame 2 (esquerda) e Frame 3 (direita).
+   * Posiciona Adaga 3D ancorada em relação à altura real da câmera (dz ≈ 10.9 no Frame 2 esquerda / Frame 3 direita).
    * @param {number} camY
    */
   updateDaggerPlacement(camY) {
@@ -1128,12 +1291,11 @@ export class Stage2Experience {
 
     this.daggerPivot.visible = true;
     const isPortrait = window.innerWidth <= 768 || window.innerHeight > window.innerWidth;
-    const targetX = isPortrait ? 0 : this.daggerSide === 'left' ? -4.75 : 4.75;
-    const targetY = (isPortrait ? camY + 1.8 : camY - 0.35) - (1 - rev) * 1.4;
-    const targetZ = lerp(-2.2, 2.1, rev);
+    const targetX = isPortrait ? 0 : this.daggerSide === 'left' ? -4.05 : 4.05;
+    const targetY = (isPortrait ? camY + 1.5 : camY - 0.30) - (1 - rev) * 1.25;
+    const targetZ = lerp(-2.2, 1.6, rev);
     this.daggerPivot.position.set(targetX, targetY, targetZ);
 
-    // Pose diagonal heroica (ponta voltada para baixo-centro/fora)
     this.daggerBaseRotZ = this.daggerSide === 'left' ? 2.58 : -2.58;
     this.daggerBaseRotY = this.daggerSide === 'left' ? 0.36 : -0.36;
 
@@ -1161,14 +1323,14 @@ export class Stage2Experience {
     showcases.forEach((sc) => {
       const s = sub.showcase;
       /** @type {HTMLElement} */ (sc).style.opacity = s.toFixed(3);
-      /** @type {HTMLElement} */ (sc).style.transform = `translate3d(0, ${((1 - s) * 26).toFixed(1)}px, 0) scale(${lerp(0.88, 1.0, s).toFixed(4)})`;
+      /** @type {HTMLElement} */ (sc).style.transform = `translate3d(0, ${((1 - s) * 24).toFixed(1)}px, 0) scale(${lerp(0.88, 1.0, s).toFixed(4)})`;
     });
 
     const eds = el.querySelectorAll('.stage2-editorial');
     eds.forEach((ed) => {
       const e = sub.editorial;
       /** @type {HTMLElement} */ (ed).style.opacity = e.toFixed(3);
-      /** @type {HTMLElement} */ (ed).style.transform = `translate3d(0, ${((1 - e) * 28).toFixed(1)}px, 0)`;
+      /** @type {HTMLElement} */ (ed).style.transform = `translate3d(0, ${((1 - e) * 26).toFixed(1)}px, 0)`;
     });
   }
 
@@ -1238,7 +1400,7 @@ export class Stage2Experience {
   }
 
   /**
-   * Atualiza névoa, adaga, Blood Ink e executa 3 passes leves no mesmo WebGLRenderer.
+   * Atualiza câmera amortecida + banking + FOV + física da corrente + Adaga + Blood Ink (0 GPU quando oculta).
    * @param {number} dt
    * @param {number} [mouseX=0]
    * @param {number} [mouseY=0]
@@ -1255,6 +1417,47 @@ export class Stage2Experience {
       this.bgMat.uniforms.uTime.value = this.elapsedTime;
     }
 
+    // 1. Damping do trilho triplo da câmera + micro-parallax + banking ±2.5° + respiração de FOV
+    if (this.cameraPosCurve && this.cameraTargetCurve) {
+      this.cameraPosCurve.getPoint(this.camTargetRailU, this._desiredCamPos);
+      this.cameraTargetCurve.getPoint(this.camTargetRailU, this._desiredCamLook);
+
+      this._desiredCamPos.x += mouseX * 0.30;
+      this._desiredCamPos.y -= mouseY * 0.22;
+
+      const camDamp = 1 - Math.exp(-9.5 * safeDt);
+      this.camPosDamped.lerp(this._desiredCamPos, camDamp);
+      this.camLookDamped.lerp(this._desiredCamLook, camDamp);
+      this.camBankDamped = lerp(this.camBankDamped, this.camTargetBank, camDamp);
+      this.camFovDamped = lerp(this.camFovDamped, this.camTargetFov, camDamp);
+
+      this.camera3d.position.copy(this.camPosDamped);
+      this.camera3d.lookAt(this.camLookDamped);
+      this.camera3d.rotation.z += this.camBankDamped;
+
+      if (Math.abs(this.camera3d.fov - this.camFovDamped) > 0.01) {
+        this.camera3d.fov = this.camFovDamped;
+        this.camera3d.updateProjectionMatrix();
+      }
+    }
+
+    if (this.lightRig) {
+      this.lightRig.position.y = this.camera3d.position.y;
+    }
+
+    // 2. Mola amortecida da corrente guiada pela velocidade do scroll
+    const springAcc = -48.0 * this.chainSwayPos - 8.5 * this.chainSwayVel;
+    this.chainSwayVel += springAcc * safeDt;
+    this.chainSwayPos += this.chainSwayVel * safeDt;
+    if (Math.abs(this.chainSwayPos) < 0.0005 && Math.abs(this.chainSwayVel) < 0.001) {
+      this.chainSwayPos = 0;
+      this.chainSwayVel = 0;
+    } else {
+      this.applyDynamicChainPose();
+    }
+
+    // 3. Adaga 3D interativa com drag, inércia/damping e respiração
+    this.updateDaggerPlacement(this.camera3d.position.y);
     if (this.daggerPivot && this.daggerPivot.visible) {
       const d = this.daggerInteraction;
       if (!d.dragging) {
@@ -1331,11 +1534,13 @@ export class Stage2Experience {
       progress: Number(this.currentProgress.toFixed(4)),
       cameraY: this.camera3d ? Number(this.camera3d.position.y.toFixed(2)) : null,
       cameraZ: this.camera3d ? Number(this.camera3d.position.z.toFixed(2)) : null,
+      fov: this.camera3d ? Number(this.camera3d.fov.toFixed(2)) : null,
+      bankDeg: Number(THREE.MathUtils.radToDeg(this.camBankDamped).toFixed(2)),
       revealedLinks: this.revealedLinks,
       totalLinks: this.totalLinks,
       linkScale: CHAIN_LINK_SCALE,
-      zMin: Number(this.zMin.toFixed(2)),
-      zMax: Number(this.zMax.toFixed(2)),
+      linkSpacing: Number(CHAIN_LINK_STEP.toFixed(4)),
+      frameDzStats: this.frameDzStats,
       toneMappingExposure: TONE_MAPPING_EXPOSURE,
       daggerLoaded: this.daggerLoaded,
       daggerVisible: Boolean(this.daggerPivot?.visible),
