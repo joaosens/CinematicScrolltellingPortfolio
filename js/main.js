@@ -1,11 +1,11 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js';
-import { KineticEngine } from './kineticEngine.js';
-import { RiveController } from './riveController.js';
-import { GroundDust } from './particles/groundDust.js';
-import { WheatRivLayer } from './particles/wheatRivLayer.js';
-import { WebGLTransitions } from './webglTransitions.js';
-import { ScrollDirector } from './scrollDirector.js';
-import { getAudioEngine } from './audioEngine.js';
+import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js?v=20261213-1';
+import { KineticEngine } from './kineticEngine.js?v=20261213-1';
+import { RiveController } from './riveController.js?v=20261213-1';
+import { GroundDust } from './particles/groundDust.js?v=20261213-1';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-1';
+import { WebGLTransitions } from './webglTransitions.js?v=20261213-1';
+import { ScrollDirector } from './scrollDirector.js?v=20261213-1';
+import { getAudioEngine } from './audioEngine.js?v=20261213-1';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -43,7 +43,7 @@ async function bootstrap() {
   const audioEngine = getAudioEngine(env);
   audioEngine.init();
 
-  riveController.setShot5BreathCallback(() => {
+  riveController.setShot5BreathCallback?.(() => {
     audioEngine.triggerBreath(0);
   });
 

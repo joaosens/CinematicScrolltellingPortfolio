@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from './envConfig.js';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-1';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -890,7 +890,7 @@ export class ScrollDirector {
 
       const wasShot5 = Boolean(this.audio?.shot5Active);
       this.audio?.updateTimelineState({ region: 'act3-shot5', shot5Active: true });
-      if (!wasShot5 && this.audio && this.rive) {
+      if (!wasShot5 && this.audio && typeof this.rive?.getShot5BreathPhase === 'function') {
         const phase = this.rive.getShot5BreathPhase();
         if (phase >= 0 && phase < 0.55) {
           this.audio.triggerBreath(phase);
