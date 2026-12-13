@@ -9,7 +9,7 @@
  * - Submersão progressiva no Ink VFX (20000 -> 160 Hz, gain 1.0 -> 0.06) e retorno na Etapa 2
  */
 
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-3';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-4';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const clamp01 = (value) => clamp(value, 0, 1);
@@ -312,12 +312,17 @@ export class AudioEngine {
     this.visibilitySuspendTimer = null;
     /** @type {number | null} */
     this.visibilityResumeTimer = null;
+    this.openingSweepUntil = 0;
 
     /** @type {Set<(state: { unlocked: boolean, muted: boolean }) => void>} */
     this.stateListeners = new Set();
 
     this.boundUnlockHandler = (event) => {
-      if (event?.target && typeof event.target.closest === 'function' && event.target.closest('#audio-toggle')) {
+      if (
+        event?.target &&
+        typeof event.target.closest === 'function' &&
+        event.target.closest('#audio-toggle, #preloader')
+      ) {
         return;
       }
       if (!this.isUnlocked && !this.disposed) {
@@ -339,9 +344,100 @@ export class AudioEngine {
     window.addEventListener('keydown', this.boundUnlockHandler, { passive: true });
     window.addEventListener('touchstart', this.boundUnlockHandler, { passive: true });
     document.addEventListener('visibilitychange', this.boundVisibilityHandler);
+  }
 
-    // Pré-busca leve em background sem bloquear a renderização inicial
-    this.preloadAllRawBuffers();
+  /**
+   * Pré-carrega e decodifica todos os buffers MP3 via AudioContext (em estado suspended)
+   * durante o Preloader, reportando progresso real de 0 -> 1.
+   * @param {(progress: number) => void} [onProgress]
+   * @returns {Promise<string[]>}
+   */
+  async preloadAndDecodeAll(onProgress = null) {
+    if (this.disposed) return [];
+    this.init();
+    this.ensureContextAndGraph();
+
+    const entries = Array.from(this.tracks.values());
+    const total = entries.length || 1;
+    let done = 0;
+
+    await Promise.all(
+      entries.map(async (track) => {
+        await this.fetchAndMaybeDecodeTrack(track);
+        await this.decodeTrackIfReady(track);
+        done += 1;
+        onProgress?.(done / total);
+      })
+    );
+
+    return entries.map((t) => `${this.basePath}/${t.name}.mp3`);
+  }
+
+  /**
+   * Entrada oficial pelo clique no Preloader ("ENTER" ou "enter muted"):
+   * - ENTER: resume AudioContext, abre Ato 1 (nordic + mountain-wind) com lowpass 300 Hz -> 20000 Hz em 1.4s
+   * - enter muted: inicializa engine mutada sincronizada com #audio-toggle
+   * @param {{ muted?: boolean }} [options]
+   * @returns {Promise<boolean>}
+   */
+  async enterExperience({ muted = false } = {}) {
+    if (this.disposed) return false;
+    this.init();
+    this.ensureContextAndGraph();
+
+    window.removeEventListener('pointerdown', this.boundUnlockHandler);
+    window.removeEventListener('keydown', this.boundUnlockHandler);
+    window.removeEventListener('touchstart', this.boundUnlockHandler);
+
+    if (muted) {
+      this.isMuted = true;
+      this.isUnlocked = true;
+      if (this.ctx && this.masterGain) {
+        this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+      }
+      this.emitStateChange();
+      return true;
+    }
+
+    if (!this.ctx) return false;
+    this.isMuted = false;
+
+    const openHz = this.eq.masterLowpassOpenHz;
+    if (this.masterLowPass) {
+      this.lowPassHz = 300;
+      this.masterLowPass.frequency.cancelScheduledValues(this.ctx.currentTime);
+      this.masterLowPass.frequency.setValueAtTime(300, this.ctx.currentTime);
+    }
+
+    try {
+      if (this.ctx.state === 'suspended') {
+        await this.ctx.resume();
+      }
+    } catch (_err) {
+      return false;
+    }
+
+    this.isUnlocked = true;
+    await Promise.all(Array.from(this.tracks.values()).map((t) => this.decodeTrackIfReady(t)));
+
+    // Prepara mix inicial do Ato 1 (nordic-atmosphere + mountain-wind) com fade suave
+    this.updateTimelineState({ region: 'act1' });
+    this.applyDesiredMix();
+
+    if (this.masterGain) {
+      this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+      this.rampGain(this.masterGain, this.submersionGain, this.fades.mute);
+    }
+
+    if (this.masterLowPass) {
+      this.openingSweepUntil = performance.now() + 1450;
+      this.lowPassHz = openHz;
+      this.rampFrequency(this.masterLowPass, openHz, 1.4);
+    }
+
+    this.emitStateChange();
+    return true;
   }
 
   /**
@@ -1152,12 +1248,15 @@ export class AudioEngine {
 
     const lowPassChanged = Math.abs(targetLowPassHz - this.lowPassHz) > 0.5;
     const submersionChanged = Math.abs(targetSubmersionGain - this.submersionGain) > 0.002;
-    this.lowPassHz = targetLowPassHz;
-    this.submersionGain = targetSubmersionGain;
+    const inOpeningSweep = performance.now() < this.openingSweepUntil && region === 'act1';
 
-    if (this.ctx && this.masterLowPass && lowPassChanged) {
-      this.rampFrequency(this.masterLowPass, targetLowPassHz, this.fades.filterRamp);
+    if (!inOpeningSweep) {
+      this.lowPassHz = targetLowPassHz;
+      if (this.ctx && this.masterLowPass && lowPassChanged) {
+        this.rampFrequency(this.masterLowPass, targetLowPassHz, this.fades.filterRamp);
+      }
     }
+    this.submersionGain = targetSubmersionGain;
 
     if (this.ctx && this.masterGain && submersionChanged && !this.isMuted && !document.hidden) {
       this.rampGain(this.masterGain, targetSubmersionGain, this.fades.filterRamp);

@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-3';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-4';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,
@@ -11,7 +11,7 @@ export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   enemies: 1.92,
   at: 2.18,
   all: 2.42,
-  settle: 3.15,
+  settle: 2.95,
 });
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -115,6 +115,7 @@ export class ScrollDirector {
     };
 
     this.currentActiveScene = 'scene-act1';
+    this.isPreloading = true;
     this.mouseFrozen = false;
     this.isPortrait = false;
     this.rawProgress = 0;
@@ -789,6 +790,14 @@ export class ScrollDirector {
     });
   }
 
+  setPreloading(active) {
+    this.isPreloading = Boolean(active);
+    if (!this.isPreloading) {
+      window.ScrollTrigger?.refresh(true);
+      this.applyProgress(this.rawProgress);
+    }
+  }
+
   resolveEffectiveProgress(rawP) {
     const S = this.segments;
     // Se usuário voltar o scroll para antes do início de cada ato, reseta o gate e ciclos
@@ -824,6 +833,12 @@ export class ScrollDirector {
   }
 
   applyProgress(rawP) {
+    if (this.isPreloading) {
+      this.rawProgress = 0;
+      this.progress = 0;
+      this.mouseFrozen = true;
+      return;
+    }
     this.rawProgress = clamp01(rawP);
     const p = this.resolveEffectiveProgress(this.rawProgress);
     this.progress = p;
@@ -925,7 +940,7 @@ export class ScrollDirector {
       this.audio?.updateTimelineState({ region: 'act3-shot5', shot5Active: true });
       if (!wasShot5 && this.audio && typeof this.rive?.getShot5BreathPhase === 'function') {
         const phase = this.rive.getShot5BreathPhase();
-        if (phase >= 0 && phase < 0.55) {
+        if (phase >= 0 && phase < 3.45) {
           this.audio.triggerBreath(phase);
         }
       }

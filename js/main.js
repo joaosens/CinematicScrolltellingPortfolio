@@ -1,11 +1,12 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js?v=20261213-3';
-import { KineticEngine } from './kineticEngine.js?v=20261213-3';
-import { RiveController } from './riveController.js?v=20261213-3';
-import { GroundDust } from './particles/groundDust.js?v=20261213-3';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-3';
-import { WebGLTransitions } from './webglTransitions.js?v=20261213-3';
-import { ScrollDirector } from './scrollDirector.js?v=20261213-3';
-import { getAudioEngine } from './audioEngine.js?v=20261213-3';
+import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js?v=20261213-4';
+import { KineticEngine } from './kineticEngine.js?v=20261213-4';
+import { RiveController } from './riveController.js?v=20261213-4';
+import { GroundDust } from './particles/groundDust.js?v=20261213-4';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-4';
+import { WebGLTransitions } from './webglTransitions.js?v=20261213-4';
+import { ScrollDirector } from './scrollDirector.js?v=20261213-4';
+import { getAudioEngine } from './audioEngine.js?v=20261213-4';
+import { PreloaderManager } from './preloaderManager.js?v=20261213-4';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -74,6 +75,19 @@ async function bootstrap() {
     audioEngine,
   });
 
+  const preloaderManager = new PreloaderManager({
+    riveController,
+    audioEngine,
+    onLoadSettled: () => {
+      webglTransitions.invalidateCache();
+      scrollDirector.updateShot3Layout();
+    },
+    onEnterComplete: () => {
+      scrollDirector.setPreloading(false);
+      webglTransitions.invalidateCache();
+    },
+  });
+
   window.__CINEMA_DEBUG__ = {
     env,
     kineticEngine,
@@ -82,21 +96,13 @@ async function bootstrap() {
     webglTransitions,
     scrollDirector,
     audioEngine,
+    preloaderManager,
   };
 
   scrollDirector.init();
 
-  const curtain = document.getElementById('cinema-curtain');
-
-  // Pré-rola todos os .riv sob a cortina para remover a watermark "R I V E" antes de exibir
-  riveController.init().then(() => {
-    webglTransitions.invalidateCache();
-    scrollDirector.updateShot3Layout();
-    scrollDirector.applyProgress(scrollDirector.rawProgress);
-    if (curtain) {
-      curtain.classList.add('is-hidden');
-    }
-  });
+  // Inicia pré-carregamento real (Fontes + Rive + 2 rAFs + Áudio + GLBs 3D) atrás de #preloader
+  preloaderManager.start();
 
   let lastTime = performance.now();
 

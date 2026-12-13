@@ -6,7 +6,7 @@
  *   eliminando 100% a watermark inicial "R I V E".
  */
 
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-3';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-4';
 
 const SHOT5_BREATH_PERIOD_SEC = 240 / 60; // LinearAnimation WindAndHeavyBreath: 240 frames @ 60fps
 
@@ -14,6 +14,7 @@ export class RiveController {
   constructor(env = DEFAULT_ENV) {
     this.env = env;
     this.entries = [];
+    this.monitoredSources = [];
     this.activeSceneIds = new Set(['scene-act1']);
     this.timeScale = 1.0;
     this.isWarmingUp = true;
@@ -34,10 +35,11 @@ export class RiveController {
     return this.shot5Entry.animClockSec % SHOT5_BREATH_PERIOD_SEC;
   }
 
-  async init() {
+  async init(onProgress = null) {
     const stages = Array.from(document.querySelectorAll('[data-rive-src]'));
     if (!stages.length) {
       this.isWarmingUp = false;
+      onProgress?.(1);
       return;
     }
 
@@ -45,8 +47,13 @@ export class RiveController {
     if (!RiveLib || !RiveLib.Rive) {
       console.error('[RiveController] Runtime @rive-app/canvas não encontrado.');
       this.isWarmingUp = false;
+      onProgress?.(1);
       return;
     }
+
+    this.monitoredSources = stages.map((s) => s.dataset.riveSrc).filter(Boolean);
+    let loadedCount = 0;
+    const total = stages.length;
 
     this.resizeObserver = new ResizeObserver((items) => {
       for (const item of items) {
@@ -73,10 +80,25 @@ export class RiveController {
       }
     });
 
-    await Promise.all(stages.map((stage) => this.mountStage(stage, RiveLib)));
+    await Promise.all(
+      stages.map((stage) =>
+        this.mountStage(stage, RiveLib).then(() => {
+          loadedCount += 1;
+          onProgress?.(Math.min(0.75, (loadedCount / total) * 0.75));
+        })
+      )
+    );
     await this.warmupAllScenes();
+    onProgress?.(0.92);
+
+    // 2 ciclos extras de requestAnimationFrame pós-warmup garantindo Frame > 0 sem splash watermark
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+
     this.isWarmingUp = false;
     this.syncPlaybackStates();
+    onProgress?.(1);
   }
 
   resolveFit(RiveLib, fitKey) {
@@ -208,7 +230,13 @@ export class RiveController {
               const origAdvance = riveInstance.advanceAndReportChanges.bind(riveInstance);
               riveInstance.advanceAndReportChanges = (elapsedTime, time) => {
                 const readyToPause = entry.virtualTime >= 3.6 && entry.realPlayMs >= 700;
-                const mult = this.isWarmingUp || !readyToPause ? this.warmupSpeed : this.timeScale;
+                // Shot-5 mantém cadência natural 1.0x após warmup para sincronia milimétrica com deep-breath.mp3
+                const mult =
+                  this.isWarmingUp || !readyToPause
+                    ? this.warmupSpeed
+                    : entry.isShot5Char
+                      ? 1.0
+                      : this.timeScale;
                 const safeElapsed = Math.min(0.05, Math.max(0, elapsedTime));
                 const step = safeElapsed * mult;
                 const prevClock = entry.animClockSec;

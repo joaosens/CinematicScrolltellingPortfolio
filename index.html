@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="is-preloading">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,11 +14,43 @@
   />
 
   <link rel="stylesheet" href="css/reset.css" />
-  <link rel="stylesheet" href="css/cinema.css?v=20261213-3" />
+  <link rel="stylesheet" href="css/cinema.css?v=20261213-4" />
 </head>
-<body>
-  <!-- Cortina inicial de pré-aquecimento dos .riv (remove watermark antes de revelar) -->
-  <div id="cinema-curtain" class="cinema-curtain" aria-hidden="true"></div>
+<body class="is-preloading">
+  <!-- Preloader Cinematográfico (Sens Labs SVG inline + Carregamento real + ENTER / enter muted) -->
+  <div id="preloader" class="preloader" role="dialog" aria-modal="true" aria-label="Carregando experiência">
+    <div class="preloader__center">
+      <div class="preloader__logo-stack" aria-hidden="true">
+        <svg class="preloader__logo-svg preloader__logo-layer preloader__logo-layer--ghost" viewBox="0 0 200 240" fill="#FFFFFF">
+          <polygon points="100,0 200,62 149.5,90.7 100,60.4 52,89.9 100,118 57.1,143.5 0,110.9 0,62" />
+          <polygon points="100,240 0,177.5 48.2,148.5 100,180.4 152.2,148.2 100,118 143.3,92.6 200,126 200,177.5" />
+        </svg>
+
+        <svg class="preloader__logo-svg preloader__logo-layer preloader__logo-layer--active" viewBox="0 0 200 240" fill="#FFFFFF">
+          <polygon id="sens-logo-top" points="100,0 200,62 149.5,90.7 100,60.4 52,89.9 100,118 57.1,143.5 0,110.9 0,62" />
+          <polygon id="sens-logo-bottom" points="100,240 0,177.5 48.2,148.5 100,180.4 152.2,148.2 100,118 143.3,92.6 200,126 200,177.5" />
+        </svg>
+      </div>
+
+      <div class="preloader__action-slot">
+        <span id="preloader-counter" class="preloader__counter">00</span>
+        <div class="preloader__actions">
+          <button id="preloader-enter" class="preloader__enter" type="button">ENTER</button>
+          <button id="preloader-enter-muted" class="preloader__muted" type="button">enter muted</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="preloader__av-note" aria-hidden="true">
+      <svg class="preloader__headphones" viewBox="0 0 24 24" fill="none" stroke="#888888" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter">
+        <path d="M4 13V11.5C4 7.08172 7.58172 3.5 12 3.5C16.4183 3.5 20 7.08172 20 11.5V13" />
+        <rect x="3" y="13" width="3.5" height="6.5" />
+        <rect x="17.5" y="13" width="3.5" height="6.5" />
+      </svg>
+      <p class="preloader__av-line">AN AUDIOVISUAL EXPERIENCE</p>
+      <p class="preloader__av-line">BEST EXPERIENCED WITH HEADPHONES</p>
+    </div>
+  </div>
 
   <!-- Controle minimalista de áudio Web Audio API -->
   <button
@@ -413,6 +445,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js"></script>
 
   <!-- Aplicação ES Modules -->
-  <script type="module" src="js/main.js?v=20261213-3"></script>
+  <script type="module" src="js/main.js?v=20261213-4"></script>
 </body>
 </html>
