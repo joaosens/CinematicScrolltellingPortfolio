@@ -17,8 +17,8 @@ const BUCKET_WEIGHTS = Object.freeze({
 });
 
 const MODEL_ASSETS = Object.freeze([
-  'assets/3D/thorfinn-dagger.glb',
-  'assets/3D/chain-link.glb',
+  'public/models/thorfinn-dagger.glb',
+  'public/models/chain-link.glb',
 ]);
 
 const SAFETY_TIMEOUT_MS = 12000;
@@ -136,8 +136,8 @@ export class PreloaderManager {
               cache[url] = buf;
             }
           }
-        } catch (err) {
-          console.warn(`[Preloader] Falha ao pré-carregar modelo ${url}:`, err);
+        } catch {
+          // Asset fallback handled lazily if offline
         } finally {
           done += 1;
           this.setBucket('models', done / total);

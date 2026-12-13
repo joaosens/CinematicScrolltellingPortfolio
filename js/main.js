@@ -1,13 +1,14 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js?v=20261213-7';
-import { KineticEngine } from './kineticEngine.js?v=20261213-7';
-import { RiveController } from './riveController.js?v=20261213-7';
-import { GroundDust } from './particles/groundDust.js?v=20261213-7';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-7';
-import { WebGLTransitions } from './webglTransitions.js?v=20261213-7';
-import { ScrollDirector } from './scrollDirector.js?v=20261213-7';
-import { getAudioEngine } from './audioEngine.js?v=20261213-7';
-import { PreloaderManager } from './preloaderManager.js?v=20261213-7';
-import { Stage2Experience } from './stage2Experience.js?v=20261213-7';
+import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-8';
+import { SITE_CONFIG } from './config/siteConfig.js?v=20261213-8';
+import { KineticEngine } from './engine/kineticEngine.js?v=20261213-8';
+import { RiveController } from './engine/riveController.js?v=20261213-8';
+import { GroundDust } from './particles/groundDust.js?v=20261213-8';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-8';
+import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-8';
+import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-8';
+import { getAudioEngine } from './engine/audioEngine.js?v=20261213-8';
+import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-8';
+import { Stage2Experience } from './scenes/stage2Experience.js?v=20261213-8';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -106,6 +107,63 @@ async function bootstrap() {
 
   scrollDirector.init();
 
+  // Hydrate Footer leads & actions from centralized SITE_CONFIG
+  const emailTextEl = document.getElementById('footer-email-text');
+  const mailtoEl = document.getElementById('footer-mailto');
+  const ghEl = document.getElementById('footer-link-github');
+  const liEl = document.getElementById('footer-link-linkedin');
+  const xEl = document.getElementById('footer-link-x');
+  const yearEl = document.getElementById('footer-year');
+
+  if (emailTextEl) emailTextEl.textContent = SITE_CONFIG.email;
+  if (mailtoEl) mailtoEl.setAttribute('href', `mailto:${SITE_CONFIG.email}`);
+  if (ghEl) ghEl.setAttribute('href', SITE_CONFIG.githubUrl);
+  if (liEl) liEl.setAttribute('href', SITE_CONFIG.linkedinUrl);
+  if (xEl) xEl.setAttribute('href', SITE_CONFIG.xUrl);
+  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+  const copyBtn = document.getElementById('footer-copy-email');
+  const copyBadge = document.getElementById('footer-copy-badge');
+  let copyTimer = null;
+  if (copyBtn) {
+    copyBtn.addEventListener('click', () => {
+      copyBtn.classList.add('is-copied');
+      if (copyBadge) copyBadge.textContent = 'COPIED';
+      if (copyTimer !== null) clearTimeout(copyTimer);
+      copyTimer = window.setTimeout(() => {
+        copyBtn.classList.remove('is-copied');
+        if (copyBadge) copyBadge.textContent = 'COPY';
+        copyTimer = null;
+      }, 2200);
+
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(SITE_CONFIG.email).catch(() => {});
+      } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = SITE_CONFIG.email;
+        tmp.setAttribute('readonly', '');
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        tmp.remove();
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-s2-action="contact"]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      scrollDirector.scrollToStage2Footer();
+    });
+  });
+
+  const replayBtn = document.getElementById('footer-replay-btn');
+  replayBtn?.addEventListener('click', () => {
+    scrollDirector.replayToTop();
+  });
+
   // Inicia pré-carregamento real (Fontes + Rive + 2 rAFs + Áudio + GLBs 3D) atrás de #preloader
   preloaderManager.start();
 
@@ -144,6 +202,7 @@ async function bootstrap() {
   window.addEventListener('beforeunload', () => {
     audioEngine.dispose();
     stage2Experience.dispose();
+    riveController.destroy();
   });
 }
 

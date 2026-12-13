@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-7';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-8';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,
@@ -172,9 +172,15 @@ export class ScrollDirector {
       shot3Released: false,
       shot5Released: false,
     };
+    this.isReplaying = false;
 
     this.segments = this.computeSegments();
-    this.onResizeHandler = () => this.updateShot3Layout();
+    this.onResizeHandler = () => {
+      this.updateShot3Layout();
+      if (window.ScrollTrigger) {
+        window.ScrollTrigger.refresh();
+      }
+    };
   }
 
   getCycles() {
@@ -478,11 +484,30 @@ export class ScrollDirector {
     if (this.currentActiveScene !== sceneId) {
       this.currentActiveScene = sceneId;
       Object.values(this.scenes).forEach((el) => {
-        el.classList.toggle('is-active', el.id === sceneId);
+        el.classList.toggle('is-active', Boolean(sceneId) && el.id === sceneId);
       });
     }
-    this.rive.setActiveScenes([sceneId, ...extraActiveScenes]);
+    const activeIds = sceneId ? [sceneId, ...extraActiveScenes] : extraActiveScenes;
+    this.rive.setActiveScenes(activeIds);
     this.dust?.setActive(sceneId === 'scene-act1');
+  }
+
+  /**
+   * Rolagem suave até o topo (Ato I) para replay completo sem estalos de áudio nem travamento do ScrollTrigger.
+   */
+  replayToTop() {
+    this.isReplaying = true;
+    this.resetShot6Dialogue();
+    this.webgl?.hide();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  scrollToStage2Footer() {
+    this.gates.shot2Released = true;
+    this.gates.shot3Released = true;
+    this.gates.shot5Released = true;
+    const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    window.scrollTo({ top: maxY, behavior: 'smooth' });
   }
 
   setEmberPlaying(shouldPlay) {
@@ -793,13 +818,25 @@ export class ScrollDirector {
       }
     }
 
+    if (this.isReplaying && rawP <= 0.015) {
+      this.isReplaying = false;
+      this.gates.shot2Released = false;
+      this.gates.shot3Released = false;
+      this.gates.shot5Released = false;
+      this.resetSeedCycle();
+      this.wheatRiv?.resetCycles();
+      this.resetLeafCycle();
+    }
+
     let p = rawP;
-    if (!this.gates.shot2Released && p > S.cloudDive.start - 0.0005) {
-      p = S.cloudDive.start - 0.0005;
-    } else if (!this.gates.shot3Released && p > S.shot4.start - 0.0005) {
-      p = S.shot4.start - 0.0005;
-    } else if (!this.gates.shot5Released && p > S.heatShrink.start - 0.0005) {
-      p = S.heatShrink.start - 0.0005;
+    if (!this.isReplaying) {
+      if (!this.gates.shot2Released && p > S.cloudDive.start - 0.0005) {
+        p = S.cloudDive.start - 0.0005;
+      } else if (!this.gates.shot3Released && p > S.shot4.start - 0.0005) {
+        p = S.shot4.start - 0.0005;
+      } else if (!this.gates.shot5Released && p > S.heatShrink.start - 0.0005) {
+        p = S.heatShrink.start - 0.0005;
+      }
     }
 
     return p;
@@ -968,15 +1005,21 @@ export class ScrollDirector {
       this.webgl.renderInkBleed(this.scenes.act4, tInk);
       this.audio?.updateTimelineState({ region: 'ink', inkProgress: tInk });
     } else {
-      // Etapa 2 dimensional em Three.js + retorno sonoro progressivo ao longo do Frame 1
+      // Etapa 2 dimensional em Three.js + Footer + retorno sonoro progressivo ao longo do Frame 1
       this.webgl.hide();
-      this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
 
       const pPort = clamp01((p - S.portfolio.start) / S.portfolio.len);
+      // Pausa todas as instâncias Rive quando a Etapa 2 está em tela para zero consumo de CPU
+      this.setActiveScene(pPort > 0.02 ? null : 'scene-act4');
       this.applyPortfolioState(pPort);
-      const audioRecovery = clamp01(pPort / 0.14);
-      this.audio?.updateTimelineState({ region: 'stage2', stage2Progress: audioRecovery });
+      const audioRecovery = clamp01(pPort / 0.13);
+      const footerProgress = clamp01((pPort - 0.90) / 0.10);
+      this.audio?.updateTimelineState({
+        region: 'stage2',
+        stage2Progress: audioRecovery,
+        footerProgress,
+      });
     }
 
     this.updateMouseParallax(this.kinetic.mouseX, this.kinetic.mouseY);

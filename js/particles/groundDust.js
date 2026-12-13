@@ -1,4 +1,4 @@
-import { DEFAULT_ENV, getEffectiveDpr } from '../envConfig.js?v=20261213-7';
+import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-8';
 
 /**
  * Canvas A — Ato I (#canvas-dust): Poeira sutil nos últimos 20% inferiores (chão)

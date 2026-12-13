@@ -1,0 +1,14 @@
+refs/
+review/
+rive-projects/
+assets/audio/
+assets/3D/
+assets/images/overlay/ink-*.png
+assets/images/overlay/logo.webp
+.agents/
+AGENTS.md
+.agent-memory.json
+.env
+.env.example
+.git/
+*.log

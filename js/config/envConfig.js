@@ -234,6 +234,13 @@ export function applyEnvToCssVariables(env = DEFAULT_ENV) {
 export async function loadEnvConfig(url = '.env') {
   const config = { ...DEFAULT_ENV };
 
+  // Evita requisição 404 de .env em produção (Vercel/CDN) — carrega .env apenas em dev local
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  const isLocalDev = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  if (!isLocalDev) {
+    return config;
+  }
+
   try {
     const response = await fetch(url, { cache: 'no-store' });
     if (!response.ok) return config;

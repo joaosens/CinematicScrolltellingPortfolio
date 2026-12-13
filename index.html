@@ -3,8 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="data:," />
-  <title>Três Estações do Vento — Experiência Cinemascope</title>
+  <meta name="theme-color" content="#050505" />
+  <link rel="icon" type="image/svg+xml" href="public/favicon.svg" />
+  <title>Sens Labs — João Sens | Audiovisual Interactive Portfolio</title>
+  <meta
+    name="description"
+    content="Audiovisual interactive portfolio by João Sens (Sens Labs). A three-act Cinemascope scrolltelling narrative culminating in a real-time 3D WebGL &amp; GLSL showcase."
+  />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Sens Labs — João Sens | Audiovisual Interactive Portfolio" />
+  <meta
+    property="og:description"
+    content="Graphic-novel scrolltelling meets real-time Three.js, Rive WASM, Web Audio API &amp; viscous Blood Ink GLSL shaders."
+  />
+  <meta property="og:url" content="https://portfolio-joaosens.vercel.app/" />
+  <meta property="og:image" content="https://portfolio-joaosens.vercel.app/public/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Sens Labs — João Sens | Audiovisual Interactive Portfolio" />
+  <meta
+    name="twitter:description"
+    content="Interactive Cinemascope scrolltelling and real-time 3D WebGL engineering."
+  />
+  <meta name="twitter:image" content="https://portfolio-joaosens.vercel.app/public/og-image.png" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,7 +35,7 @@
   />
 
   <link rel="stylesheet" href="css/reset.css" />
-  <link rel="stylesheet" href="css/cinema.css?v=20261213-7" />
+  <link rel="stylesheet" href="css/cinema.css?v=20261213-8" />
 
   <script type="importmap">
     {
@@ -265,7 +286,7 @@
         <video
           id="shot4-ember-video"
           class="impact-panel__ember-video"
-          src="refs/particle/ember.mp4"
+          src="public/video/ember.mp4"
           muted
           loop
           playsinline
@@ -762,6 +783,102 @@
         </div>
       </div>
     </div>
+    <!-- Footer Cinematográfico (#050505, Conversão de Leads & Replay Experience) -->
+    <footer class="stage2-footer" id="stage2-footer" aria-label="Studio Contact and Credits">
+      <div class="stage2-footer__inner">
+        <div class="stage2-footer__cta">
+          <div class="stage2-footer__eyebrow-row">
+            <span class="stage2-footer__accent-bar" aria-hidden="true"></span>
+            <span class="stage2-footer__eyebrow">SENS LABS // STUDIO INQUIRIES</span>
+          </div>
+
+          <h2 class="stage2-footer__headline">
+            FORGE YOUR NEXT<br />INTERACTIVE EXPERIENCE
+          </h2>
+
+          <p class="stage2-footer__sub">
+            REAL-TIME 3D &amp; WEBGL SYSTEMS, TECHNICAL ART DIRECTION AND ZERO-BLOAT INTERACTIVE ENGINEERING.
+          </p>
+
+          <div class="stage2-footer__actions">
+            <button
+              type="button"
+              id="footer-copy-email"
+              class="stage2-footer__email-btn"
+              aria-label="Copy contact email to clipboard"
+            >
+              <span class="stage2-footer__email-value" id="footer-email-text">joaoeduardo.analytics@gmail.com</span>
+              <span class="stage2-footer__copy-badge" id="footer-copy-badge">COPY</span>
+            </button>
+
+            <a id="footer-mailto" class="stage2-btn stage2-footer__direct-btn" href="mailto:joaoeduardo.analytics@gmail.com">
+              <span>DIRECT EMAIL</span>
+              <span class="stage2-btn__arrow" aria-hidden="true"></span>
+            </a>
+          </div>
+
+          <div class="stage2-footer__socials" aria-label="Social links">
+            <a
+              id="footer-link-github"
+              class="stage2-footer__social-link"
+              href="https://github.com/joaosens"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>GITHUB</span>
+              <span class="stage2-btn__arrow" aria-hidden="true"></span>
+            </a>
+            <a
+              id="footer-link-linkedin"
+              class="stage2-footer__social-link"
+              href="https://www.linkedin.com/in/joaosens-placeholder"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>LINKEDIN</span>
+              <span class="stage2-btn__arrow" aria-hidden="true"></span>
+            </a>
+            <a
+              id="footer-link-x"
+              class="stage2-footer__social-link"
+              href="https://x.com/joaosens_placeholder"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>X / TWITTER</span>
+              <span class="stage2-btn__arrow" aria-hidden="true"></span>
+            </a>
+          </div>
+        </div>
+
+        <div class="stage2-footer__bar">
+          <div class="stage2-footer__brand">
+            <svg class="stage2-footer__logo" viewBox="0 0 200 240" aria-hidden="true">
+              <polygon
+                id="footer-logo-top"
+                fill="#F5F3EF"
+                points="100,0 200,62 149.5,90.7 100,60.4 52,89.9 100,118 57.1,143.5 0,110.9 0,62"
+              />
+              <polygon
+                id="footer-logo-bottom"
+                fill="#B91C1C"
+                points="100,240 0,177.5 48.2,148.5 100,180.4 152.2,148.2 100,118 143.3,92.6 200,126 200,177.5"
+              />
+            </svg>
+            <div class="stage2-footer__credits">
+              <span class="stage2-footer__credit-title">SENS LABS — JOÃO SENS</span>
+              <span class="stage2-footer__credit-year">© <span id="footer-year">2026</span> ALL RIGHTS RESERVED</span>
+            </div>
+          </div>
+
+          <button id="footer-replay-btn" class="stage2-footer__replay" type="button">
+            <span>BACK TO TOP</span>
+            <span class="stage2-footer__replay-sep" aria-hidden="true">/</span>
+            <span>REPLAY EXPERIENCE</span>
+          </button>
+        </div>
+      </div>
+    </footer>
   </section>
 
   <!-- GSAP + ScrollTrigger + Rive Canvas Runtime -->
@@ -770,6 +887,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js"></script>
 
   <!-- Aplicação ES Modules -->
-  <script type="module" src="js/main.js?v=20261213-7"></script>
+  <script type="module" src="js/main.js?v=20261213-8"></script>
 </body>
 </html>

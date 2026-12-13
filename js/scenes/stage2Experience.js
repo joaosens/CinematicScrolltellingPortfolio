@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-7';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-8';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -301,6 +301,7 @@ export class Stage2Experience {
     this.sectionEl = document.getElementById('stage2-section');
     this.canvasEl = /** @type {HTMLCanvasElement | null} */ (document.getElementById('stage2-webgl'));
     this.hitboxEl = document.getElementById('stage2-dagger-hitbox');
+    this.footerEl = document.getElementById('stage2-footer');
     this.frameEls = {
       1: document.getElementById('stage2-f1'),
       2: document.getElementById('stage2-f2'),
@@ -404,6 +405,11 @@ export class Stage2Experience {
     this.daggerProgress = 0;
     this.daggerInteraction = {
       dragging: false,
+      pointerId: null,
+      isTouch: false,
+      touchGestureLocked: false,
+      startX: 0,
+      startY: 0,
       lastX: 0,
       lastY: 0,
       rotY: 0.22,
@@ -421,6 +427,7 @@ export class Stage2Experience {
     this.currentProgress = 0;
     this.activeFrame = 1;
     this.pinned = false;
+    this.footerProgress = 0;
     this.elapsedTime = 0;
     this.mouseX = 0;
     this.mouseY = 0;
@@ -434,10 +441,35 @@ export class Stage2Experience {
     this._dummyPos = new THREE.Vector3();
     this._dummyScale = new THREE.Vector3();
 
-    this.boundOnResize = () => this.resize();
+    this.resizeTimer = null;
+    this.boundOnResize = () => this.scheduleResize();
     this.boundOnPointerDown = (e) => this.onPointerDown(e);
     this.boundOnPointerMove = (e) => this.onPointerMove(e);
     this.boundOnPointerUp = () => this.onPointerUp();
+  }
+
+  getResponsiveView() {
+    const isPortrait = this.width <= 768 || this.height > this.width;
+    return isPortrait
+      ? { isPortrait: true, fovBase: 54, fovFlight: 57, camZ: 15.0 }
+      : { isPortrait: false, fovBase: BASE_FOV_DEG, fovFlight: FLIGHT_FOV_DEG, camZ: CAM_BASE_Z };
+  }
+
+  scheduleResize() {
+    this.resize();
+    if (this.resizeTimer !== null) {
+      clearTimeout(this.resizeTimer);
+    }
+    this.resizeTimer = window.setTimeout(() => {
+      this.resizeTimer = null;
+      this.resize();
+      if (this.visible) {
+        this.syncInkPlanes(0.016);
+      }
+      if (window.ScrollTrigger) {
+        window.ScrollTrigger.refresh();
+      }
+    }, 120);
   }
 
   /**
@@ -750,8 +782,8 @@ export class Stage2Experience {
     const loader = new GLTFLoader();
 
     const [chainGltf, daggerGltf] = await Promise.all([
-      this.loadGlb('assets/3D/chain-link.glb', loader),
-      this.loadGlb('assets/3D/thorfinn-dagger.glb', loader),
+      this.loadGlb('public/models/chain-link.glb', loader),
+      this.loadGlb('public/models/thorfinn-dagger.glb', loader),
     ]);
 
     if (this.disposed) return;
@@ -1034,10 +1066,12 @@ export class Stage2Experience {
     let accentX = -1.2;
 
     const U = this.frameChainEnds;
+    const footerP = smoothstep(0.90, 0.975, p);
+    this.footerProgress = footerP;
 
-    if (p < 0.15) {
-      // Frame 1: Entrance (0.00 -> 0.15)
-      const t = clamp01(p / 0.15);
+    if (p < 0.13) {
+      // Frame 1: Entrance (0.00 -> 0.13)
+      const t = clamp01(p / 0.13);
       this.activeFrame = 1;
       camRailU = 0.0;
       chainFrac = lerp(0.05, U[1], easeOutPower3(t));
@@ -1049,9 +1083,9 @@ export class Stage2Experience {
       sY = 0.14;
       horizonStrength = 1.25;
       accentX = -1.2;
-    } else if (p < 0.23) {
+    } else if (p < 0.20) {
       // Voo 1 -> 2
-      const t = (p - 0.15) / 0.08;
+      const t = (p - 0.13) / 0.07;
       const e = easeInOutPower2(t);
       this.activeFrame = 2;
       camRailU = lerp(0.0, 0.25, e);
@@ -1065,9 +1099,9 @@ export class Stage2Experience {
       sY = lerp(0.14, 0.46, e);
       horizonStrength = lerp(1.25, 0.85, e);
       accentX = lerp(-1.2, -3.9, e);
-    } else if (p < 0.46) {
+    } else if (p < 0.41) {
       // Frame 2 (Estação 01 Travada — Pin / Dwell): Adaga Esq | Portal 01 + Blood Ink Dir
-      const s = clamp01((p - 0.23) / 0.23);
+      const s = clamp01((p - 0.20) / 0.21);
       this.activeFrame = 2;
       this.pinned = true;
       camRailU = 0.25;
@@ -1087,9 +1121,9 @@ export class Stage2Experience {
       sY = 0.46;
       horizonStrength = 0.85;
       accentX = -3.9;
-    } else if (p < 0.54) {
+    } else if (p < 0.48) {
       // Voo 2 -> 3 (Under-Dive)
-      const t = (p - 0.46) / 0.08;
+      const t = (p - 0.41) / 0.07;
       const e = easeInOutPower2(t);
       this.activeFrame = 3;
       camRailU = lerp(0.25, 0.50, e);
@@ -1103,9 +1137,9 @@ export class Stage2Experience {
       sY = lerp(0.46, 0.48, e);
       horizonStrength = 0.85;
       accentX = lerp(-3.9, 3.9, e);
-    } else if (p < 0.76) {
+    } else if (p < 0.68) {
       // Frame 3 (Estação 02 Travada — Invertida): Portal 02 + Blood Ink Esq | Adaga Dir
-      const s = clamp01((p - 0.54) / 0.22);
+      const s = clamp01((p - 0.48) / 0.20);
       this.activeFrame = 3;
       this.pinned = true;
       camRailU = 0.50;
@@ -1125,9 +1159,9 @@ export class Stage2Experience {
       sY = 0.48;
       horizonStrength = 0.85;
       accentX = 3.9;
-    } else if (p < 0.89) {
+    } else if (p < 0.79) {
       // Voo 3 -> 4 (Corkscrew) + Frame 4 (Estação 03 — Soft Dwell)
-      const t = clamp01((p - 0.76) / 0.13);
+      const t = clamp01((p - 0.68) / 0.11);
       this.activeFrame = 4;
       const moveFrac = smoothstep(0.0, 0.38, t);
       const e = easeInOutPower2(moveFrac);
@@ -1147,8 +1181,8 @@ export class Stage2Experience {
       horizonStrength = 0.9;
       accentX = lerp(3.9, 1.8, e);
     } else {
-      // Voo 4 -> 5 + Frame 5 (Finale Diagonal)
-      const t = clamp01((p - 0.89) / 0.11);
+      // Voo 4 -> 5 + Frame 5 (Finale Diagonal: 0.79..0.90) + Saída suave para o Footer (0.90..1.00)
+      const t = clamp01((p - 0.79) / 0.11);
       this.activeFrame = 5;
       const moveFrac = smoothstep(0.0, 0.40, t);
       const e = easeInOutPower2(moveFrac);
@@ -1156,7 +1190,7 @@ export class Stage2Experience {
       flightFactor = Math.sin(moveFrac * Math.PI);
       bankSign = -0.85;
       chainFrac = lerp(U[4], U[5], easeOutPower3(smoothstep(0.0, 0.68, t)));
-      frameOpacities[5] = smoothstep(0.20, 0.42, t);
+      frameOpacities[5] = smoothstep(0.20, 0.42, t) * (1 - smoothstep(0.895, 0.945, p));
       f5Stage.showcase = smoothstep(0.18, 0.46, t);
       f5Stage.editorial = smoothstep(0.24, 0.52, t);
       f5Stage.ink = smoothstep(0.26, 0.56, t);
@@ -1169,8 +1203,9 @@ export class Stage2Experience {
       accentX = lerp(1.8, -1.5, e);
     }
 
+    const view = this.getResponsiveView();
     this.camTargetRailU = camRailU;
-    this.camTargetFov = lerp(BASE_FOV_DEG, FLIGHT_FOV_DEG, flightFactor);
+    this.camTargetFov = lerp(view.fovBase, view.fovFlight, flightFactor);
     this.camTargetBank = bankSign * flightFactor * MAX_BANK_RAD;
 
     this.crimsonAccentTargetX = accentX;
@@ -1215,6 +1250,14 @@ export class Stage2Experience {
     this.applyFrameDomState(3, frameOpacities[3], f3Stage);
     this.applyFrameDomState(4, frameOpacities[4], f4Stage);
     this.applyFrameDomState(5, frameOpacities[5], f5Stage);
+
+    if (this.footerEl) {
+      const fVis = footerP > 0.01;
+      this.footerEl.style.visibility = fVis ? 'visible' : 'hidden';
+      this.footerEl.style.opacity = footerP.toFixed(3);
+      this.footerEl.style.transform = `translate3d(0, ${((1 - footerP) * 28).toFixed(1)}px, 0)`;
+      this.footerEl.classList.toggle('is-active', footerP > 0.35);
+    }
   }
 
   /**
@@ -1292,14 +1335,14 @@ export class Stage2Experience {
     this.daggerPivot.visible = true;
     const isPortrait = window.innerWidth <= 768 || window.innerHeight > window.innerWidth;
     const targetX = isPortrait ? 0 : this.daggerSide === 'left' ? -4.05 : 4.05;
-    const targetY = (isPortrait ? camY + 1.5 : camY - 0.30) - (1 - rev) * 1.25;
-    const targetZ = lerp(-2.2, 1.6, rev);
+    const targetY = (isPortrait ? camY + 2.35 : camY - 0.30) - (1 - rev) * 1.25;
+    const targetZ = lerp(-2.2, isPortrait ? 1.0 : 1.6, rev);
     this.daggerPivot.position.set(targetX, targetY, targetZ);
 
     this.daggerBaseRotZ = this.daggerSide === 'left' ? 2.58 : -2.58;
     this.daggerBaseRotY = this.daggerSide === 'left' ? 0.36 : -0.36;
 
-    const s = (isPortrait ? 0.58 : 1.0) * lerp(0.76, 1.0, rev);
+    const s = (isPortrait ? 0.56 : 1.0) * lerp(0.76, 1.0, rev);
     this.daggerPivot.scale.setScalar(s);
   }
 
@@ -1336,30 +1379,59 @@ export class Stage2Experience {
 
   onPointerDown(e) {
     if (!this.visible || this.daggerProgress < 0.35) return;
+    const isTouch = e.pointerType === 'touch';
     this.daggerInteraction.dragging = true;
+    this.daggerInteraction.pointerId = e.pointerId ?? null;
+    this.daggerInteraction.isTouch = isTouch;
+    this.daggerInteraction.touchGestureLocked = !isTouch;
+    this.daggerInteraction.startX = e.clientX;
+    this.daggerInteraction.startY = e.clientY;
     this.daggerInteraction.lastX = e.clientX;
     this.daggerInteraction.lastY = e.clientY;
     this.daggerInteraction.velX = 0;
     this.daggerInteraction.velY = 0;
-    this.hitboxEl?.classList.add('is-dragging');
+    if (!isTouch) {
+      this.hitboxEl?.classList.add('is-dragging');
+    }
   }
 
   onPointerMove(e) {
-    if (!this.daggerInteraction.dragging) return;
-    const dx = e.clientX - this.daggerInteraction.lastX;
-    const dy = e.clientY - this.daggerInteraction.lastY;
-    this.daggerInteraction.lastX = e.clientX;
-    this.daggerInteraction.lastY = e.clientY;
+    const d = this.daggerInteraction;
+    if (!d.dragging) return;
+    if (d.pointerId !== null && e.pointerId !== undefined && e.pointerId !== d.pointerId) return;
 
-    this.daggerInteraction.velY = clamp(dx * 0.014, -0.35, 0.35);
-    this.daggerInteraction.velX = clamp(dy * 0.01, -0.25, 0.25);
-    this.daggerInteraction.rotY += dx * 0.011;
-    this.daggerInteraction.rotX = clamp(this.daggerInteraction.rotX + dy * 0.008, -0.58, 0.58);
+    if (d.isTouch && !d.touchGestureLocked) {
+      const totalDx = Math.abs(e.clientX - d.startX);
+      const totalDy = Math.abs(e.clientY - d.startY);
+      if (totalDy > 8 && totalDy > totalDx * 0.9) {
+        // Libera gesto vertical para o scroll nativo no celular
+        d.dragging = false;
+        d.pointerId = null;
+        return;
+      }
+      if (totalDx < 7) return;
+      d.touchGestureLocked = true;
+      d.lastX = e.clientX;
+      d.lastY = e.clientY;
+      this.hitboxEl?.classList.add('is-dragging');
+    }
+
+    const dx = e.clientX - d.lastX;
+    const dy = e.clientY - d.lastY;
+    d.lastX = e.clientX;
+    d.lastY = e.clientY;
+
+    d.velY = clamp(dx * 0.014, -0.35, 0.35);
+    d.velX = clamp(dy * 0.01, -0.25, 0.25);
+    d.rotY += dx * 0.011;
+    d.rotX = clamp(d.rotX + dy * 0.008, -0.58, 0.58);
   }
 
   onPointerUp() {
     if (!this.daggerInteraction.dragging) return;
     this.daggerInteraction.dragging = false;
+    this.daggerInteraction.pointerId = null;
+    this.daggerInteraction.touchGestureLocked = false;
     this.hitboxEl?.classList.remove('is-dragging');
   }
 
@@ -1406,7 +1478,16 @@ export class Stage2Experience {
    * @param {number} [mouseY=0]
    */
   tick(dt, mouseX = 0, mouseY = 0) {
-    if (this.disposed || !this.visible || !this.renderer || !this.scene3d || !this.camera3d) return;
+    if (
+      this.disposed ||
+      !this.visible ||
+      this.footerProgress >= 0.99 ||
+      !this.renderer ||
+      !this.scene3d ||
+      !this.camera3d
+    ) {
+      return;
+    }
 
     const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
     this.elapsedTime += safeDt;
@@ -1417,11 +1498,13 @@ export class Stage2Experience {
       this.bgMat.uniforms.uTime.value = this.elapsedTime;
     }
 
-    // 1. Damping do trilho triplo da câmera + micro-parallax + banking ±2.5° + respiração de FOV
+    // 1. Damping do trilho triplo da câmera + adaptação portrait + micro-parallax + banking ±2.5° + respiração de FOV
     if (this.cameraPosCurve && this.cameraTargetCurve) {
+      const view = this.getResponsiveView();
       this.cameraPosCurve.getPoint(this.camTargetRailU, this._desiredCamPos);
       this.cameraTargetCurve.getPoint(this.camTargetRailU, this._desiredCamLook);
 
+      this._desiredCamPos.z += view.camZ - CAM_BASE_Z;
       this._desiredCamPos.x += mouseX * 0.30;
       this._desiredCamPos.y -= mouseY * 0.22;
 
@@ -1505,7 +1588,10 @@ export class Stage2Experience {
       this.bgMat.uniforms.uResolution.value.set(this.width * dpr, this.height * dpr);
     }
     if (this.camera3d) {
+      const view = this.getResponsiveView();
       this.camera3d.aspect = this.width / Math.max(1, this.height);
+      this.camTargetFov = view.fovBase;
+      this.camera3d.fov = view.fovBase;
       this.camera3d.updateProjectionMatrix();
     }
     if (this.inkCamera) {
@@ -1531,6 +1617,7 @@ export class Stage2Experience {
       visible: this.visible,
       activeFrame: this.activeFrame,
       pinned: this.pinned,
+      footerProgress: Number(this.footerProgress.toFixed(3)),
       progress: Number(this.currentProgress.toFixed(4)),
       cameraY: this.camera3d ? Number(this.camera3d.position.y.toFixed(2)) : null,
       cameraZ: this.camera3d ? Number(this.camera3d.position.z.toFixed(2)) : null,
@@ -1555,6 +1642,11 @@ export class Stage2Experience {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+
+    if (this.resizeTimer !== null) {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+    }
 
     window.removeEventListener('resize', this.boundOnResize);
     window.removeEventListener('pointermove', this.boundOnPointerMove);
