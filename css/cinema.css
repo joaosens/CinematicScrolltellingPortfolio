@@ -18,6 +18,84 @@
   visibility: hidden;
 }
 
+/* Controle minimalista de áudio (Web Audio API) */
+.audio-toggle {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  z-index: 750;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(10, 11, 14, 0.72);
+  backdrop-filter: blur(8px);
+  color: rgba(244, 244, 245, 0.78);
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.25s ease, color 0.25s ease, background-color 0.25s ease, transform 0.2s ease;
+}
+
+.audio-toggle:hover {
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  background: rgba(18, 20, 26, 0.88);
+}
+
+.audio-toggle:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.65);
+  outline-offset: 2px;
+}
+
+.audio-toggle__bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+
+.audio-toggle__bars span {
+  display: block;
+  width: 2px;
+  height: 4px;
+  border-radius: 1px;
+  background-color: currentColor;
+  transition: height 0.25s ease;
+}
+
+.audio-toggle.is-active {
+  border-color: rgba(255, 255, 255, 0.36);
+  color: #f4f4f5;
+}
+
+.audio-toggle.is-active .audio-toggle__bars span:nth-child(1) {
+  animation: audioBarPulse 0.9s ease-in-out infinite;
+}
+
+.audio-toggle.is-active .audio-toggle__bars span:nth-child(2) {
+  animation: audioBarPulse 0.7s ease-in-out 0.15s infinite;
+}
+
+.audio-toggle.is-active .audio-toggle__bars span:nth-child(3) {
+  animation: audioBarPulse 1.05s ease-in-out 0.3s infinite;
+}
+
+@keyframes audioBarPulse {
+  0%,
+  100% {
+    height: 4px;
+  }
+  50% {
+    height: 11px;
+  }
+}
+
 /* Scroll configurado dinamicamente pelo .env */
 #scroll-track {
   position: relative;
@@ -139,7 +217,7 @@
 
 .shot1-character {
   left: var(--env-shot1-char-left, 50%);
-  bottom: var(--env-shot1-char-bottom, -3dvh);
+  bottom: var(--env-shot1-char-bottom, 16.6667dvh);
   height: clamp(240px, var(--env-shot1-char-height, 56dvh), 640px);
   aspect-ratio: 1 / 1;
   transform: translate3d(-50%, 0, 0) scale(var(--env-shot1-char-scale, 1));
@@ -736,7 +814,14 @@
 @media (max-width: 768px), (orientation: portrait) {
   .shot1-character {
     height: clamp(220px, var(--env-mobile-shot1-char-height, 42dvh), 390px);
-    bottom: -2dvh;
+    bottom: var(--env-shot1-char-bottom, 16.6667dvh);
+  }
+
+  .audio-toggle {
+    top: 14px;
+    right: 14px;
+    padding: 7px 12px;
+    font-size: 10px;
   }
 
   .shot1-dandelion {

@@ -35,6 +35,7 @@ export class ScrollDirector {
     groundDust,
     wheatRivLayer,
     webglTransitions,
+    audioEngine,
   }) {
     this.env = env;
     this.kinetic = kineticEngine;
@@ -42,6 +43,7 @@ export class ScrollDirector {
     this.dust = groundDust;
     this.wheatRiv = wheatRivLayer;
     this.webgl = webglTransitions;
+    this.audio = audioEngine || null;
 
     this.scenes = {
       act1: document.getElementById('scene-act1'),
@@ -152,6 +154,7 @@ export class ScrollDirector {
 
   computeSegments() {
     const cycles = this.getCycles();
+    const shot6Weight = clamp(Number(this.env.SHOT6_SCROLL_WEIGHT) || 0.18, 0.03, 0.6);
     const weights = [
       ['shot1', 0.07],
       ['shot2', 0.04 * cycles],
@@ -162,7 +165,7 @@ export class ScrollDirector {
       ['shot5Trunk', 0.08],
       ['shot5Leaves', 0.045 * cycles],
       ['heatShrink', 0.07],
-      ['shot6', 0.03],
+      ['shot6', shot6Weight],
       ['ink', 0.08],
       ['portfolio', 0.07],
     ];
@@ -254,6 +257,7 @@ export class ScrollDirector {
       onUpdate: (self) => {
         const vel = self.getVelocity();
         this.kinetic.updateFromScrollVelocity(vel);
+        this.audio?.updateScrollVelocity(vel);
         if (self.progress > this.prevRawProgress + 0.0002 || vel > 4) {
           this.scrollDirection = 1;
           this.lastForwardScrollTime = performance.now();
@@ -811,6 +815,7 @@ export class ScrollDirector {
       const shot2P = clamp01((p - S.shot2.start) / S.shot2.len);
       this.mouseFrozen = shot2P > 0.04;
       this.applyAct1State(p1, shot2P, false);
+      this.audio?.updateTimelineState({ region: 'act1' });
     } else if (p < S.cloudDive.end) {
       // Transição WebGL CloudDive: origem congelada do Ato I + destino AO VIVO do Ato II (sem trigos soltos)
       this.setActiveScene('scene-act2');
@@ -833,6 +838,7 @@ export class ScrollDirector {
           shade: [0.62, 0.68, 0.78, 1.0],
         }
       );
+      this.audio?.updateTimelineState({ region: 'trans-cloudDive', transitionProgress: t });
     } else if (p < S.flameWipe.start) {
       // Ato II: Shot-3 (3 planos autônomos de shot-3(2).riv) + Impact Shot-4
       this.webgl.hide();
@@ -841,8 +847,10 @@ export class ScrollDirector {
 
       const impactP = clamp01((p - S.shot4.start) / S.shot4.len);
       const p2 = clamp01((p - S.shot3.start) / (S.shot3.len + S.shot4.len));
+      const burningActive = p >= S.shot4.start;
       this.mouseFrozen = impactP > 0.04;
-      this.applyAct2State(p2, impactP, p >= S.shot4.start);
+      this.applyAct2State(p2, impactP, burningActive);
+      this.audio?.updateTimelineState({ region: 'act2', burningActive });
     } else if (p < S.flameWipe.end) {
       // Transição WebGL FlameWipe: origem congelada do Ato II + destino AO VIVO do Ato III (sem folhas)
       this.setActiveScene('scene-act3');
@@ -868,6 +876,7 @@ export class ScrollDirector {
           color: [1.0, 0.36, 0.06],
         }
       );
+      this.audio?.updateTimelineState({ region: 'trans-flameWipe', transitionProgress: t });
     } else if (p < S.heatShrink.start) {
       // Ato III: tronco 1/3 -> 5/6 e depois ciclos autônomos de folhas
       this.webgl.hide();
@@ -878,6 +887,15 @@ export class ScrollDirector {
       const trunkP = clamp01((p - S.shot5Trunk.start) / S.shot5Trunk.len);
       const leavesP = clamp01((p - S.shot5Leaves.start) / S.shot5Leaves.len);
       this.applyAct3State(trunkP, leavesP, false);
+
+      const wasShot5 = Boolean(this.audio?.shot5Active);
+      this.audio?.updateTimelineState({ region: 'act3-shot5', shot5Active: true });
+      if (!wasShot5 && this.audio && this.rive) {
+        const phase = this.rive.getShot5BreathPhase();
+        if (phase >= 0 && phase < 0.55) {
+          this.audio.triggerBreath(phase);
+        }
+      }
     } else if (p < S.heatShrink.end) {
       // Transição WebGL HeatShrink: origem congelada do Ato III + destino AO VIVO do Shot-6
       this.setActiveScene('scene-act4');
@@ -901,6 +919,7 @@ export class ScrollDirector {
           heat: Number(this.env.HEATSHRINK_HEAT) || 0.85,
         }
       );
+      this.audio?.updateTimelineState({ region: 'trans-heatShrink', transitionProgress: t });
     } else if (p < S.ink.start) {
       // Clímax Shot-6 sobre branco puro
       this.webgl.hide();
@@ -910,6 +929,7 @@ export class ScrollDirector {
 
       const p4 = clamp01((p - S.shot6.start) / S.shot6.len);
       this.applyAct4State(p4);
+      this.audio?.updateTimelineState({ region: 'shot6' });
     } else if (p < S.ink.end) {
       // Ink Bleed Procedural (22 gotinhas naturais variadas espalhando para todos os extremos)
       this.setActiveScene('scene-act4');
@@ -920,6 +940,7 @@ export class ScrollDirector {
       this.applyAct4State(1);
       const tInk = (p - S.ink.start) / S.ink.len;
       this.webgl.renderInkBleed(this.scenes.act4, tInk);
+      this.audio?.updateTimelineState({ region: 'ink', inkProgress: tInk });
     } else {
       // Portfólio emergente em #0A0B0E
       this.webgl.hide();
@@ -928,6 +949,7 @@ export class ScrollDirector {
 
       const pPort = clamp01((p - S.portfolio.start) / S.portfolio.len);
       this.applyPortfolioState(pPort);
+      this.audio?.updateTimelineState({ region: 'stage2', stage2Progress: pPort });
     }
 
     this.updateMouseParallax(this.kinetic.mouseX, this.kinetic.mouseY);

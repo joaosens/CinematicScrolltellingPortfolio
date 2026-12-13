@@ -8,6 +8,8 @@
 
 import { DEFAULT_ENV } from './envConfig.js';
 
+const SHOT5_BREATH_PERIOD_SEC = 240 / 60; // LinearAnimation WindAndHeavyBreath: 240 frames @ 60fps
+
 export class RiveController {
   constructor(env = DEFAULT_ENV) {
     this.env = env;
@@ -19,6 +21,17 @@ export class RiveController {
     this.resizeObserver = null;
     this._resizeRaf = 0;
     this._pendingResize = new Set();
+    this.shot5Entry = null;
+    this.shot5BreathCallback = null;
+  }
+
+  setShot5BreathCallback(fn) {
+    this.shot5BreathCallback = typeof fn === 'function' ? fn : null;
+  }
+
+  getShot5BreathPhase() {
+    if (!this.shot5Entry) return 0;
+    return this.shot5Entry.animClockSec % SHOT5_BREATH_PERIOD_SEC;
   }
 
   async init() {
@@ -158,15 +171,22 @@ export class RiveController {
       const fit = this.resolveFit(RiveLib, stage.dataset.riveFit);
       const alignment = this.resolveAlignment(RiveLib, stage.dataset.riveAlign);
 
+      const isShot5Char = typeof src === 'string' && src.includes('character/shot-5.riv');
+
       const entry = {
         stage,
         canvas,
         sceneId,
+        isShot5Char,
         instance: null,
         loaded: false,
         virtualTime: 0,
+        animClockSec: 0,
         realPlayMs: 0,
       };
+      if (isShot5Char) {
+        this.shot5Entry = entry;
+      }
 
       try {
         const riveInstance = new RiveLib.Rive({
@@ -191,9 +211,27 @@ export class RiveController {
                 const mult = this.isWarmingUp || !readyToPause ? this.warmupSpeed : this.timeScale;
                 const safeElapsed = Math.min(0.05, Math.max(0, elapsedTime));
                 const step = safeElapsed * mult;
+                const prevClock = entry.animClockSec;
                 const res = origAdvance(step, time);
+                entry.animClockSec = prevClock + step;
                 entry.virtualTime += Math.min(0.06, step);
                 entry.realPlayMs += safeElapsed * 1000;
+
+                if (
+                  entry.isShot5Char &&
+                  !this.isWarmingUp &&
+                  entry.sceneId &&
+                  this.activeSceneIds.has(entry.sceneId)
+                ) {
+                  const prevCycle = Math.floor(prevClock / SHOT5_BREATH_PERIOD_SEC);
+                  const nextCycle = Math.floor(entry.animClockSec / SHOT5_BREATH_PERIOD_SEC);
+                  if (nextCycle > prevCycle && this.shot5BreathCallback) {
+                    this.shot5BreathCallback({
+                      cycleIndex: nextCycle,
+                      phaseSec: entry.animClockSec % SHOT5_BREATH_PERIOD_SEC,
+                    });
+                  }
+                }
                 if (
                   !this.isWarmingUp &&
                   entry.virtualTime >= 3.6 &&

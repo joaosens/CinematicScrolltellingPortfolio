@@ -1,0 +1,1074 @@
+// @ts-check
+/**
+ * AudioEngine — Motor de áudio interativo via Web Audio API.
+ * Equivalente modular ES para o ambiente Vanilla JS sem bundler:
+ * - Grafo de buses isolados: musicBus / sfxAmbientBus / sfxSyncBus -> masterLowPass -> masterGain -> destination
+ * - EQ cirúrgica por faixa (smooth-wind highpass 90 Hz; burning lowpass 4500 Hz)
+ * - Rampa centralizada (cancelScheduledValues + setValueAtTime + linearRampToValueAtTime) evitando cortes secos
+ * - Sincronia one-shot de deep-breath.mp3 com o ciclo de respiração do Shot-5 (Rive) + ducking (~30%)
+ * - Submersão progressiva no Ink VFX (20000 -> 160 Hz, gain 1.0 -> 0.06) e retorno na Etapa 2
+ */
+
+import { DEFAULT_ENV } from './envConfig.js';
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const clamp01 = (value) => clamp(value, 0, 1);
+
+export const AUDIO_VOLUMES = Object.freeze({
+  nordicAtmosphere: 0.35,
+  nordicStage2: 0.22,
+  melancholic: 0.38,
+  mountainWind: 0.18,
+  smoothWind: 0.22,
+  burning: 0.24,
+  dryGrassRustling: 0.16,
+  deepBreath: 0.52,
+});
+
+export const AUDIO_FADES = Object.freeze({
+  ambientIn: 0.4,
+  ambientOut: 0.35,
+  burningIn: 0.4,
+  burningOut: 0.6,
+  breathIn: 0.06,
+  breathOut: 0.4,
+  musicCrossfade: 1.2,
+  duckRamp: 0.4,
+  mute: 0.3,
+  visibilityOut: 0.3,
+  visibilityIn: 0.4,
+  filterRamp: 0.05,
+});
+
+export const AUDIO_EQ = Object.freeze({
+  smoothWindHighpassHz: 90,
+  burningLowpassHz: 4500,
+  masterLowpassOpenHz: 20000,
+  masterLowpassQ: 0.707,
+  transitionDiveMinHz: 350,
+  inkDiveMinHz: 160,
+});
+
+export const SHOT5_DUCK_GAIN = 0.7;
+export const MIN_AMBIENT_PLAYBACK_RATE = 1.0;
+export const MAX_AMBIENT_PLAYBACK_RATE = 1.35;
+
+/**
+ * @typedef {Object} TrackSpec
+ * @property {'music' | 'ambient' | 'sync'} bus
+ * @property {boolean} loop
+ * @property {'highpass' | 'lowpass' | null} eqType
+ * @property {number | null} eqHz
+ * @property {number} defaultFadeIn
+ * @property {number} defaultFadeOut
+ */
+
+/** @type {Record<string, TrackSpec>} */
+const TRACK_SPECS = {
+  'nordic-atmosphere': {
+    bus: 'music',
+    loop: true,
+    eqType: null,
+    eqHz: null,
+    defaultFadeIn: AUDIO_FADES.musicCrossfade,
+    defaultFadeOut: AUDIO_FADES.musicCrossfade,
+  },
+  melancholic: {
+    bus: 'music',
+    loop: true,
+    eqType: null,
+    eqHz: null,
+    defaultFadeIn: AUDIO_FADES.musicCrossfade,
+    defaultFadeOut: AUDIO_FADES.musicCrossfade,
+  },
+  'mountain-wind': {
+    bus: 'ambient',
+    loop: true,
+    eqType: null,
+    eqHz: null,
+    defaultFadeIn: AUDIO_FADES.ambientIn,
+    defaultFadeOut: AUDIO_FADES.ambientOut,
+  },
+  'smooth-wind': {
+    bus: 'ambient',
+    loop: true,
+    eqType: 'highpass',
+    eqHz: AUDIO_EQ.smoothWindHighpassHz,
+    defaultFadeIn: AUDIO_FADES.ambientIn,
+    defaultFadeOut: AUDIO_FADES.ambientOut,
+  },
+  burning: {
+    bus: 'ambient',
+    loop: true,
+    eqType: 'lowpass',
+    eqHz: AUDIO_EQ.burningLowpassHz,
+    defaultFadeIn: AUDIO_FADES.burningIn,
+    defaultFadeOut: AUDIO_FADES.burningOut,
+  },
+  'dry-grass-rustling': {
+    bus: 'ambient',
+    loop: true,
+    eqType: null,
+    eqHz: null,
+    defaultFadeIn: AUDIO_FADES.ambientIn,
+    defaultFadeOut: AUDIO_FADES.ambientOut,
+  },
+  'deep-breath': {
+    bus: 'sync',
+    loop: false,
+    eqType: null,
+    eqHz: null,
+    defaultFadeIn: AUDIO_FADES.breathIn,
+    defaultFadeOut: AUDIO_FADES.breathOut,
+  },
+};
+
+const AMBIENT_TRACK_NAMES = ['mountain-wind', 'smooth-wind', 'burning', 'dry-grass-rustling'];
+
+/** @type {AudioEngine | null} */
+let singletonInstance = null;
+
+export class AudioEngine {
+  /**
+   * @param {Record<string, any>} [env]
+   */
+  constructor(env = DEFAULT_ENV) {
+    this.env = env;
+    this.basePath = 'public/audio';
+    this.stage2MusicEnabled = Number(env.AUDIO_STAGE2_MUSIC_ENABLED ?? 1) !== 0;
+
+    /** @type {AudioContext | null} */
+    this.ctx = null;
+    /** @type {GainNode | null} */
+    this.musicBus = null;
+    /** @type {GainNode | null} */
+    this.sfxAmbientBus = null;
+    /** @type {GainNode | null} */
+    this.sfxSyncBus = null;
+    /** @type {BiquadFilterNode | null} */
+    this.masterLowPass = null;
+    /** @type {GainNode | null} */
+    this.masterGain = null;
+
+    this.initialized = false;
+    this.disposed = false;
+    this.isUnlocked = false;
+    this.isMuted = false;
+    this.hiddenSuspended = false;
+
+    this.submersionGain = 1.0;
+    this.lowPassHz = AUDIO_EQ.masterLowpassOpenHz;
+    this.duckGain = 1.0;
+    this.shot5Active = false;
+
+    this.targetAmbientRate = MIN_AMBIENT_PLAYBACK_RATE;
+    this.currentAmbientRate = MIN_AMBIENT_PLAYBACK_RATE;
+    this.lastVelocityTime = 0;
+
+    this.region = 'act1';
+    this.timelineState = {
+      region: 'act1',
+      transitionProgress: 0,
+      burningActive: false,
+      shot5Active: false,
+      inkProgress: 0,
+      stage2Progress: 0,
+    };
+
+    /** @type {Map<string, {
+     * name: string,
+     * spec: TrackSpec,
+     * rawBuffer: ArrayBuffer | null,
+     * buffer: AudioBuffer | null,
+     * gainNode: GainNode | null,
+     * eqNode: BiquadFilterNode | null,
+     * source: AudioBufferSourceNode | null,
+     * desiredGain: number,
+     * fadeInSec: number,
+     * fadeOutSec: number,
+     * stopTimer: number | null,
+     * }>} */
+    this.tracks = new Map();
+
+    for (const [name, spec] of Object.entries(TRACK_SPECS)) {
+      this.tracks.set(name, {
+        name,
+        spec,
+        rawBuffer: null,
+        buffer: null,
+        gainNode: null,
+        eqNode: null,
+        source: null,
+        desiredGain: 0,
+        fadeInSec: spec.defaultFadeIn,
+        fadeOutSec: spec.defaultFadeOut,
+        stopTimer: null,
+      });
+    }
+
+    /** @type {AudioBufferSourceNode | null} */
+    this.activeBreathSource = null;
+    /** @type {number | null} */
+    this.breathStopTimer = null;
+    this.breathTriggerCount = 0;
+
+    /** @type {number | null} */
+    this.visibilitySuspendTimer = null;
+    /** @type {number | null} */
+    this.visibilityResumeTimer = null;
+
+    /** @type {Set<(state: { unlocked: boolean, muted: boolean }) => void>} */
+    this.stateListeners = new Set();
+
+    this.boundUnlockHandler = () => {
+      if (!this.isUnlocked && !this.disposed) {
+        this.unlock();
+      }
+    };
+    this.boundVisibilityHandler = () => this.onVisibilityChange();
+  }
+
+  /**
+   * Inicia o carregamento assíncrono dos buffers sem travar o first paint
+   * e registra os listeners de desbloqueio e visibilidade da aba.
+   */
+  init() {
+    if (this.initialized || this.disposed) return;
+    this.initialized = true;
+
+    window.addEventListener('pointerdown', this.boundUnlockHandler, { passive: true });
+    window.addEventListener('keydown', this.boundUnlockHandler, { passive: true });
+    window.addEventListener('touchstart', this.boundUnlockHandler, { passive: true });
+    document.addEventListener('visibilitychange', this.boundVisibilityHandler);
+
+    // Pré-busca leve em background sem bloquear a renderização inicial
+    this.preloadAllRawBuffers();
+  }
+
+  /**
+   * Registra ouvinte para sincronizar UI (botão Audio ON/OFF).
+   * @param {(state: { unlocked: boolean, muted: boolean }) => void} fn
+   * @returns {() => void}
+   */
+  onStateChange(fn) {
+    this.stateListeners.add(fn);
+    fn({ unlocked: this.isUnlocked, muted: this.isMuted });
+    return () => this.stateListeners.delete(fn);
+  }
+
+  emitStateChange() {
+    const payload = { unlocked: this.isUnlocked, muted: this.isMuted };
+    this.stateListeners.forEach((fn) => {
+      try {
+        fn(payload);
+      } catch (_err) {
+        // Ignora erro isolado de listener UI
+      }
+    });
+  }
+
+  async preloadAllRawBuffers() {
+    const entries = Array.from(this.tracks.values());
+    await Promise.all(entries.map((track) => this.fetchAndMaybeDecodeTrack(track)));
+  }
+
+  /**
+   * @param {any} track
+   */
+  async fetchAndMaybeDecodeTrack(track) {
+    if (this.disposed || track.buffer) return;
+    try {
+      const url = `${this.basePath}/${encodeURIComponent(track.name)}.mp3`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} ao buscar ${url}`);
+      }
+      const arrayBuf = await res.arrayBuffer();
+      if (this.disposed) return;
+      track.rawBuffer = arrayBuf;
+      await this.decodeTrackIfReady(track);
+    } catch (err) {
+      console.warn(`[AudioEngine] Falha ao carregar faixa "${track.name}":`, err);
+    }
+  }
+
+  /**
+   * @param {any} track
+   */
+  async decodeTrackIfReady(track) {
+    if (this.disposed || !this.ctx || !track.rawBuffer || track.buffer) return;
+    try {
+      // slice(0) garante transferência segura caso o context seja recriado
+      const decoded = await this.ctx.decodeAudioData(track.rawBuffer.slice(0));
+      if (this.disposed) return;
+      track.buffer = decoded;
+      track.rawBuffer = null;
+
+      // Se a cena atual já pede esta faixa e o áudio está desbloqueado, inicia suave
+      if (this.isUnlocked && track.spec.loop && track.desiredGain > 0 && !track.source) {
+        this.startLoopTrackSource(track, track.desiredGain, track.fadeInSec);
+      }
+    } catch (err) {
+      console.warn(`[AudioEngine] Falha ao decodificar "${track.name}":`, err);
+    }
+  }
+
+  ensureContextAndGraph() {
+    if (this.ctx || this.disposed) return;
+    const AudioCtx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+    if (!AudioCtx) {
+      console.warn('[AudioEngine] Web Audio API indisponível neste navegador.');
+      return;
+    }
+
+    const ctx = new AudioCtx();
+    this.ctx = ctx;
+
+    this.musicBus = ctx.createGain();
+    this.sfxAmbientBus = ctx.createGain();
+    this.sfxSyncBus = ctx.createGain();
+
+    this.masterLowPass = ctx.createBiquadFilter();
+    this.masterLowPass.type = 'lowpass';
+    this.masterLowPass.Q.setValueAtTime(AUDIO_EQ.masterLowpassQ, ctx.currentTime);
+    this.masterLowPass.frequency.setValueAtTime(this.lowPassHz, ctx.currentTime);
+
+    this.masterGain = ctx.createGain();
+    const initialMaster = this.isMuted ? 0 : this.submersionGain;
+    this.masterGain.gain.setValueAtTime(initialMaster, ctx.currentTime);
+
+    this.musicBus.gain.setValueAtTime(this.duckGain, ctx.currentTime);
+    this.sfxAmbientBus.gain.setValueAtTime(this.duckGain, ctx.currentTime);
+    this.sfxSyncBus.gain.setValueAtTime(1.0, ctx.currentTime);
+
+    this.musicBus.connect(this.masterLowPass);
+    this.sfxAmbientBus.connect(this.masterLowPass);
+    this.sfxSyncBus.connect(this.masterLowPass);
+    this.masterLowPass.connect(this.masterGain);
+    this.masterGain.connect(ctx.destination);
+
+    // Conecta cada faixa individual ao seu GainNode + filtro cirúrgico opcional -> bus
+    for (const track of this.tracks.values()) {
+      const gainNode = ctx.createGain();
+      gainNode.gain.setValueAtTime(0, ctx.currentTime);
+      track.gainNode = gainNode;
+
+      const targetBus =
+        track.spec.bus === 'music'
+          ? this.musicBus
+          : track.spec.bus === 'ambient'
+            ? this.sfxAmbientBus
+            : this.sfxSyncBus;
+
+      if (track.spec.eqType && track.spec.eqHz) {
+        const eq = ctx.createBiquadFilter();
+        eq.type = track.spec.eqType;
+        eq.frequency.setValueAtTime(track.spec.eqHz, ctx.currentTime);
+        eq.Q.setValueAtTime(0.707, ctx.currentTime);
+        track.eqNode = eq;
+        gainNode.connect(eq);
+        eq.connect(targetBus);
+      } else {
+        gainNode.connect(targetBus);
+      }
+
+      if (track.rawBuffer && !track.buffer) {
+        this.decodeTrackIfReady(track);
+      }
+    }
+  }
+
+  /**
+   * Desbloqueia o AudioContext no primeiro gesto do usuário.
+   * @returns {Promise<boolean>}
+   */
+  async unlock() {
+    if (this.disposed) return false;
+    this.ensureContextAndGraph();
+    if (!this.ctx) return false;
+
+    try {
+      if (this.ctx.state === 'suspended') {
+        await this.ctx.resume();
+      }
+    } catch (_err) {
+      return false;
+    }
+
+    const wasUnlocked = this.isUnlocked;
+    this.isUnlocked = true;
+
+    window.removeEventListener('pointerdown', this.boundUnlockHandler);
+    window.removeEventListener('keydown', this.boundUnlockHandler);
+    window.removeEventListener('touchstart', this.boundUnlockHandler);
+
+    // Garante decodificação de qualquer buffer já baixado
+    await Promise.all(Array.from(this.tracks.values()).map((t) => this.decodeTrackIfReady(t)));
+
+    if (!wasUnlocked && this.masterGain) {
+      const targetMaster = this.isMuted ? 0 : this.submersionGain;
+      this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+      this.rampGain(this.masterGain, targetMaster, AUDIO_FADES.mute);
+    }
+
+    this.applyDesiredMix();
+    this.emitStateChange();
+    return true;
+  }
+
+  /**
+   * Alterna Audio ON/OFF com fade suave de 300ms.
+   * @returns {Promise<boolean>} estado final muted (true = silenciado)
+   */
+  async toggleMute() {
+    if (!this.isUnlocked) {
+      this.isMuted = false;
+      await this.unlock();
+      return this.isMuted;
+    }
+    this.setMuted(!this.isMuted);
+    return this.isMuted;
+  }
+
+  /**
+   * Define mudo explícito com rampa suave de 300ms no masterGain.
+   * @param {boolean} muted
+   */
+  setMuted(muted) {
+    this.isMuted = Boolean(muted);
+    if (this.ctx && this.masterGain) {
+      if (!this.isMuted && this.ctx.state === 'suspended' && !document.hidden) {
+        this.ctx.resume().catch(() => {});
+      }
+      const target = this.isMuted ? 0 : this.submersionGain;
+      this.rampGain(this.masterGain, target, AUDIO_FADES.mute);
+      if (this.isMuted) {
+        this.stopBreath();
+      }
+    }
+    this.emitStateChange();
+  }
+
+  onVisibilityChange() {
+    if (this.disposed || !this.ctx || !this.masterGain) return;
+
+    if (document.hidden) {
+      if (this.visibilityResumeTimer !== null) {
+        clearTimeout(this.visibilityResumeTimer);
+        this.visibilityResumeTimer = null;
+      }
+      this.rampGain(this.masterGain, 0, AUDIO_FADES.visibilityOut);
+      this.visibilitySuspendTimer = window.setTimeout(() => {
+        this.visibilitySuspendTimer = null;
+        if (document.hidden && this.ctx && this.ctx.state === 'running') {
+          this.hiddenSuspended = true;
+          this.ctx.suspend().catch(() => {});
+        }
+      }, AUDIO_FADES.visibilityOut * 1000 + 30);
+    } else {
+      if (this.visibilitySuspendTimer !== null) {
+        clearTimeout(this.visibilitySuspendTimer);
+        this.visibilitySuspendTimer = null;
+      }
+      if (this.isUnlocked && !this.isMuted) {
+        const resumeAndFadeIn = () => {
+          if (this.disposed || !this.ctx || !this.masterGain || document.hidden || this.isMuted) return;
+          this.hiddenSuspended = false;
+          this.rampGain(this.masterGain, this.submersionGain, AUDIO_FADES.visibilityIn);
+        };
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().then(resumeAndFadeIn).catch(() => {});
+        } else {
+          resumeAndFadeIn();
+        }
+      }
+    }
+  }
+
+  /**
+   * Helper obrigatório de rampa de ganho (cancela agendamentos anteriores,
+   * crava o valor atual real para impedir saltos no scroll rápido reverso e rampa linearmente).
+   * @param {GainNode | null} gainNode
+   * @param {number} targetGain
+   * @param {number} durationSec
+   */
+  rampGain(gainNode, targetGain, durationSec) {
+    if (!this.ctx || !gainNode) return;
+    const now = this.ctx.currentTime;
+    const param = gainNode.gain;
+    const currentVal = Number.isFinite(param.value) ? param.value : 0;
+    const clampedTarget = clamp(Number(targetGain) || 0, 0, 1.5);
+
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(currentVal, now);
+    if (durationSec <= 0.001) {
+      param.setValueAtTime(clampedTarget, now);
+    } else {
+      param.linearRampToValueAtTime(clampedTarget, now + durationSec);
+    }
+  }
+
+  /**
+   * Helper centralizado para rampas de frequência (exponencial segura >= 20 Hz).
+   * @param {BiquadFilterNode | null} filterNode
+   * @param {number} targetHz
+   * @param {number} durationSec
+   */
+  rampFrequency(filterNode, targetHz, durationSec) {
+    if (!this.ctx || !filterNode) return;
+    const now = this.ctx.currentTime;
+    const param = filterNode.frequency;
+    const safeCurrent = Math.max(20, Number.isFinite(param.value) ? param.value : 20000);
+    const safeTarget = clamp(Number(targetHz) || 20000, 20, 22050);
+
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(safeCurrent, now);
+    if (durationSec <= 0.001) {
+      param.setValueAtTime(safeTarget, now);
+    } else {
+      param.exponentialRampToValueAtTime(safeTarget, now + durationSec);
+    }
+  }
+
+  /**
+   * @param {any} track
+   * @param {number} targetGain
+   * @param {number} fadeInSec
+   */
+  startLoopTrackSource(track, targetGain, fadeInSec) {
+    if (!this.ctx || !track.buffer || !track.gainNode || !this.isUnlocked || this.disposed) return;
+
+    if (track.stopTimer !== null) {
+      clearTimeout(track.stopTimer);
+      track.stopTimer = null;
+    }
+
+    if (!track.source) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = track.buffer;
+      src.loop = true;
+      const initialRate = track.spec.bus === 'ambient' ? this.currentAmbientRate : 1.0;
+      src.playbackRate.setValueAtTime(initialRate, this.ctx.currentTime);
+      src.connect(track.gainNode);
+      track.gainNode.gain.setValueAtTime(0, this.ctx.currentTime);
+      src.start(this.ctx.currentTime);
+      src.onended = () => {
+        if (track.source === src) {
+          try {
+            src.disconnect();
+          } catch (_err) {}
+          track.source = null;
+        }
+      };
+      track.source = src;
+    }
+
+    this.rampGain(track.gainNode, targetGain, fadeInSec);
+  }
+
+  /**
+   * @param {string} name
+   * @param {number} targetGain
+   * @param {number} [fadeInSec]
+   * @param {number} [fadeOutSec]
+   */
+  setLoopTrackTarget(name, targetGain, fadeInSec, fadeOutSec) {
+    const track = this.tracks.get(name);
+    if (!track) return;
+
+    const nextGain = clamp(targetGain, 0, 1.5);
+    const inSec = fadeInSec ?? track.spec.defaultFadeIn;
+    const outSec = fadeOutSec ?? track.spec.defaultFadeOut;
+
+    const changed = Math.abs(track.desiredGain - nextGain) > 0.0005;
+    track.desiredGain = nextGain;
+    track.fadeInSec = inSec;
+    track.fadeOutSec = outSec;
+
+    if (!this.ctx || !this.isUnlocked || !track.gainNode) return;
+
+    if (nextGain > 0) {
+      if (track.stopTimer !== null) {
+        clearTimeout(track.stopTimer);
+        track.stopTimer = null;
+      }
+      if (!track.source && track.buffer) {
+        this.startLoopTrackSource(track, nextGain, inSec);
+      } else if (changed && track.source) {
+        this.rampGain(track.gainNode, nextGain, inSec);
+      }
+    } else if (track.source) {
+      if (changed || track.stopTimer === null) {
+        this.rampGain(track.gainNode, 0, outSec);
+        if (track.stopTimer !== null) {
+          clearTimeout(track.stopTimer);
+        }
+        const capturedSrc = track.source;
+        track.stopTimer = window.setTimeout(() => {
+          track.stopTimer = null;
+          if (track.desiredGain > 0) return;
+          try {
+            capturedSrc.stop();
+          } catch (_err) {}
+          try {
+            capturedSrc.disconnect();
+          } catch (_err) {}
+          if (track.source === capturedSrc) {
+            track.source = null;
+          }
+        }, outSec * 1000 + 50);
+      }
+    }
+  }
+
+  applyDesiredMix() {
+    if (!this.ctx || !this.isUnlocked) return;
+    for (const track of this.tracks.values()) {
+      if (!track.spec.loop) continue;
+      if (track.desiredGain > 0 && track.buffer && !track.source) {
+        this.startLoopTrackSource(track, track.desiredGain, track.fadeInSec);
+      }
+    }
+  }
+
+  /**
+   * Dispara `deep-breath.mp3` sincronizado como one-shot apenas quando Shot-5 está ativo.
+   * Nunca entra em loop nem tem playbackRate alterado.
+   * @param {number} [offsetSec=0]
+   */
+  triggerBreath(offsetSec = 0) {
+    if (this.disposed || !this.shot5Active) return;
+    const track = this.tracks.get('deep-breath');
+    if (!track || !track.buffer || !track.gainNode || !this.ctx || !this.isUnlocked || this.isMuted) {
+      return;
+    }
+    if (document.hidden || this.ctx.state !== 'running') return;
+
+    if (this.breathStopTimer !== null) {
+      clearTimeout(this.breathStopTimer);
+      this.breathStopTimer = null;
+    }
+
+    if (this.activeBreathSource) {
+      const oldSrc = this.activeBreathSource;
+      this.activeBreathSource = null;
+      try {
+        oldSrc.onended = null;
+        oldSrc.stop();
+      } catch (_err) {}
+      try {
+        oldSrc.disconnect();
+      } catch (_err) {}
+    }
+
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = track.buffer;
+    src.loop = false;
+    src.playbackRate.setValueAtTime(1.0, now);
+    src.connect(track.gainNode);
+
+    const safeOffset = clamp(Number(offsetSec) || 0, 0, Math.max(0, track.buffer.duration - 0.12));
+    track.gainNode.gain.cancelScheduledValues(now);
+    track.gainNode.gain.setValueAtTime(0, now);
+    src.start(now, safeOffset);
+    this.rampGain(track.gainNode, AUDIO_VOLUMES.deepBreath, AUDIO_FADES.breathIn);
+
+    this.activeBreathSource = src;
+    this.breathTriggerCount += 1;
+    src.onended = () => {
+      try {
+        src.disconnect();
+      } catch (_err) {}
+      if (this.activeBreathSource === src) {
+        this.activeBreathSource = null;
+      }
+    };
+  }
+
+  /**
+   * Encerra a respiração com fade-out obrigatório (400ms) e só chama .stop() após o fade concluir.
+   */
+  stopBreath() {
+    const track = this.tracks.get('deep-breath');
+    if (!track || !track.gainNode || !this.ctx || !this.activeBreathSource) return;
+
+    this.rampGain(track.gainNode, 0, AUDIO_FADES.breathOut);
+
+    if (this.breathStopTimer !== null) {
+      clearTimeout(this.breathStopTimer);
+    }
+
+    const capturedSrc = this.activeBreathSource;
+    this.breathStopTimer = window.setTimeout(() => {
+      this.breathStopTimer = null;
+      if (this.shot5Active && this.activeBreathSource === capturedSrc) {
+        // Caso o usuário tenha voltado ao Shot-5 antes do término, respeita o estado atual
+        return;
+      }
+      try {
+        capturedSrc.stop();
+      } catch (_err) {}
+      try {
+        capturedSrc.disconnect();
+      } catch (_err) {}
+      if (this.activeBreathSource === capturedSrc) {
+        this.activeBreathSource = null;
+      }
+    }, AUDIO_FADES.breathOut * 1000 + 45);
+  }
+
+  /**
+   * Atualiza velocidade do scroll -> mapeada APENAS aos SFX ambientais [1.0 .. 1.35].
+   * Nunca afeta músicas nem deep-breath.
+   * @param {number} velocity
+   */
+  updateScrollVelocity(velocity) {
+    const speed = Math.abs(Number(velocity) || 0);
+    if (speed > 4) {
+      this.lastVelocityTime = performance.now();
+    }
+    const normalized = clamp01(speed / 2200);
+    this.targetAmbientRate = clamp(
+      MIN_AMBIENT_PLAYBACK_RATE + normalized * (MAX_AMBIENT_PLAYBACK_RATE - MIN_AMBIENT_PLAYBACK_RATE),
+      MIN_AMBIENT_PLAYBACK_RATE,
+      MAX_AMBIENT_PLAYBACK_RATE
+    );
+  }
+
+  /**
+   * Suavização exponencial contínua por frame do playbackRate dos ambientes.
+   * @param {number} dt
+   */
+  tick(dt) {
+    if (this.disposed) return;
+    const safeDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+    const nowMs = performance.now();
+
+    if (nowMs - this.lastVelocityTime > 120) {
+      this.targetAmbientRate = MIN_AMBIENT_PLAYBACK_RATE;
+    }
+
+    const rate = this.targetAmbientRate > this.currentAmbientRate ? 8.0 : 3.2;
+    const alpha = 1 - Math.exp(-rate * safeDt);
+    this.currentAmbientRate = clamp(
+      this.currentAmbientRate + (this.targetAmbientRate - this.currentAmbientRate) * alpha,
+      MIN_AMBIENT_PLAYBACK_RATE,
+      MAX_AMBIENT_PLAYBACK_RATE
+    );
+
+    if (!this.ctx || !this.isUnlocked) return;
+    const audioNow = this.ctx.currentTime;
+
+    for (let i = 0; i < AMBIENT_TRACK_NAMES.length; i++) {
+      const track = this.tracks.get(AMBIENT_TRACK_NAMES[i]);
+      if (track && track.source) {
+        const param = track.source.playbackRate;
+        if (Math.abs(param.value - this.currentAmbientRate) > 0.003) {
+          param.setTargetAtTime(this.currentAmbientRate, audioNow, 0.04);
+        }
+      }
+    }
+  }
+
+  /**
+   * Atualiza estado cinematográfico completo a partir do ScrollDirector.
+   * Garante comportamento simétrico no scroll para frente e reverso.
+   * @param {{
+   *   region: 'act1' | 'trans-cloudDive' | 'act2' | 'trans-flameWipe' | 'act3-shot5' | 'trans-heatShrink' | 'shot6' | 'ink' | 'stage2',
+   *   transitionProgress?: number,
+   *   burningActive?: boolean,
+   *   shot5Active?: boolean,
+   *   inkProgress?: number,
+   *   stage2Progress?: number,
+   * }} state
+   */
+  updateTimelineState(state) {
+    if (this.disposed) return;
+
+    const region = state.region || 'act1';
+    const transitionProgress = clamp01(state.transitionProgress ?? 0);
+    const burningActive = Boolean(state.burningActive);
+    const shot5Active = Boolean(state.shot5Active);
+    const inkProgress = clamp01(state.inkProgress ?? 0);
+    const stage2Progress = clamp01(state.stage2Progress ?? 0);
+
+    this.region = region;
+    this.timelineState = {
+      region,
+      transitionProgress,
+      burningActive,
+      shot5Active,
+      inkProgress,
+      stage2Progress,
+    };
+
+    // 1. Música (nordic-atmosphere <-> melancholic com crossfade de 1.2s)
+    let nordicTarget = 0;
+    let melancholicTarget = 0;
+
+    if (
+      region === 'act1' ||
+      region === 'trans-cloudDive' ||
+      region === 'act2' ||
+      region === 'trans-flameWipe' ||
+      region === 'act3-shot5' ||
+      region === 'trans-heatShrink'
+    ) {
+      nordicTarget = AUDIO_VOLUMES.nordicAtmosphere;
+      melancholicTarget = 0;
+    } else if (region === 'shot6') {
+      nordicTarget = 0;
+      melancholicTarget = AUDIO_VOLUMES.melancholic;
+    } else if (region === 'ink') {
+      nordicTarget = 0;
+      // Desaparece suavemente no fundo do mergulho do Ink VFX
+      melancholicTarget = inkProgress >= 0.7 ? 0 : AUDIO_VOLUMES.melancholic;
+    } else if (region === 'stage2') {
+      melancholicTarget = 0;
+      nordicTarget =
+        this.stage2MusicEnabled && stage2Progress > 0.1 ? AUDIO_VOLUMES.nordicStage2 : 0;
+    }
+
+    this.setLoopTrackTarget(
+      'nordic-atmosphere',
+      nordicTarget,
+      AUDIO_FADES.musicCrossfade,
+      AUDIO_FADES.musicCrossfade
+    );
+    this.setLoopTrackTarget(
+      'melancholic',
+      melancholicTarget,
+      AUDIO_FADES.musicCrossfade,
+      AUDIO_FADES.musicCrossfade
+    );
+
+    // 2. SFX Ambientais (corte suave de 350ms na borda para nunca vazar durante as transições)
+    let mountainTarget = 0;
+    let smoothTarget = 0;
+    let burningTarget = 0;
+    let grassTarget = 0;
+
+    if (region === 'act1') {
+      mountainTarget = AUDIO_VOLUMES.mountainWind;
+    } else if (region === 'act2') {
+      smoothTarget = AUDIO_VOLUMES.smoothWind;
+      burningTarget = burningActive ? AUDIO_VOLUMES.burning : 0;
+    } else if (region === 'act3-shot5') {
+      grassTarget = AUDIO_VOLUMES.dryGrassRustling;
+    } else if (region === 'stage2') {
+      grassTarget = stage2Progress > 0.06 ? AUDIO_VOLUMES.dryGrassRustling : 0;
+    }
+    // Em trans-cloudDive, trans-flameWipe, trans-heatShrink, shot6 e ink todos os ambientes ficam 0 (fade-out 350ms / 600ms)
+
+    this.setLoopTrackTarget('mountain-wind', mountainTarget, AUDIO_FADES.ambientIn, AUDIO_FADES.ambientOut);
+    this.setLoopTrackTarget('smooth-wind', smoothTarget, AUDIO_FADES.ambientIn, AUDIO_FADES.ambientOut);
+    this.setLoopTrackTarget('burning', burningTarget, AUDIO_FADES.burningIn, AUDIO_FADES.burningOut);
+    this.setLoopTrackTarget(
+      'dry-grass-rustling',
+      grassTarget,
+      AUDIO_FADES.ambientIn,
+      AUDIO_FADES.ambientOut
+    );
+
+    // 3. Ducking + lifecycle da respiração no Shot 5
+    if (shot5Active !== this.shot5Active) {
+      this.shot5Active = shot5Active;
+      this.duckGain = shot5Active ? SHOT5_DUCK_GAIN : 1.0;
+
+      if (this.ctx && this.musicBus && this.sfxAmbientBus) {
+        this.rampGain(this.musicBus, this.duckGain, AUDIO_FADES.duckRamp);
+        this.rampGain(this.sfxAmbientBus, this.duckGain, AUDIO_FADES.duckRamp);
+      }
+
+      if (shot5Active) {
+        if (this.breathStopTimer !== null) {
+          clearTimeout(this.breathStopTimer);
+          this.breathStopTimer = null;
+        }
+      } else {
+        this.stopBreath();
+      }
+    }
+
+    // 4. Master Low-Pass Dive (CloudDive / FlameWipe) + Submersão Ink VFX -> Retorno Etapa 2
+    let targetLowPassHz = AUDIO_EQ.masterLowpassOpenHz;
+    let targetSubmersionGain = 1.0;
+
+    if (region === 'trans-cloudDive' || region === 'trans-flameWipe') {
+      const dive = Math.sin(transitionProgress * Math.PI);
+      targetLowPassHz =
+        AUDIO_EQ.masterLowpassOpenHz *
+        Math.pow(AUDIO_EQ.transitionDiveMinHz / AUDIO_EQ.masterLowpassOpenHz, dive);
+      targetSubmersionGain = 1.0;
+    } else if (region === 'ink') {
+      targetLowPassHz =
+        AUDIO_EQ.masterLowpassOpenHz *
+        Math.pow(AUDIO_EQ.inkDiveMinHz / AUDIO_EQ.masterLowpassOpenHz, inkProgress);
+      targetSubmersionGain = 1.0 - 0.94 * inkProgress;
+    } else if (region === 'stage2') {
+      targetLowPassHz =
+        AUDIO_EQ.inkDiveMinHz *
+        Math.pow(AUDIO_EQ.masterLowpassOpenHz / AUDIO_EQ.inkDiveMinHz, stage2Progress);
+      targetSubmersionGain = 0.06 + 0.94 * stage2Progress;
+    }
+
+    const lowPassChanged = Math.abs(targetLowPassHz - this.lowPassHz) > 0.5;
+    const submersionChanged = Math.abs(targetSubmersionGain - this.submersionGain) > 0.002;
+    this.lowPassHz = targetLowPassHz;
+    this.submersionGain = targetSubmersionGain;
+
+    if (this.ctx && this.masterLowPass && lowPassChanged) {
+      this.rampFrequency(this.masterLowPass, targetLowPassHz, AUDIO_FADES.filterRamp);
+    }
+
+    if (this.ctx && this.masterGain && submersionChanged && !this.isMuted && !document.hidden) {
+      this.rampGain(this.masterGain, targetSubmersionGain, AUDIO_FADES.filterRamp);
+    }
+  }
+
+  /**
+   * Snapshot completo para inspeção/validação em runtime.
+   */
+  getDebugState() {
+    /** @type {Record<string, { desiredGain: number, playing: boolean, playbackRate: number }>} */
+    const tracks = {};
+    let activeLoopSources = 0;
+
+    for (const [name, t] of this.tracks.entries()) {
+      const playing = name === 'deep-breath' ? Boolean(this.activeBreathSource) : Boolean(t.source);
+      if (playing && t.spec.loop) activeLoopSources += 1;
+      const src = name === 'deep-breath' ? this.activeBreathSource : t.source;
+      tracks[name] = {
+        desiredGain: Number(t.desiredGain.toFixed(3)),
+        playing,
+        playbackRate: src ? Number(src.playbackRate.value.toFixed(3)) : 1.0,
+      };
+    }
+
+    return {
+      unlocked: this.isUnlocked,
+      muted: this.isMuted,
+      ctxState: this.ctx ? this.ctx.state : 'uncreated',
+      region: this.region,
+      lowPassHz: Number(this.lowPassHz.toFixed(1)),
+      submersionGain: Number(this.submersionGain.toFixed(3)),
+      duckGain: Number(this.duckGain.toFixed(3)),
+      shot5Active: this.shot5Active,
+      breathTriggerCount: this.breathTriggerCount,
+      ambientPlaybackRate: Number(this.currentAmbientRate.toFixed(3)),
+      stage2MusicEnabled: this.stage2MusicEnabled,
+      activeLoopSources,
+      tracks,
+    };
+  }
+
+  /**
+   * Limpeza completa para HMR / teardown sem vazamentos de AudioNode ou listeners.
+   */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+
+    window.removeEventListener('pointerdown', this.boundUnlockHandler);
+    window.removeEventListener('keydown', this.boundUnlockHandler);
+    window.removeEventListener('touchstart', this.boundUnlockHandler);
+    document.removeEventListener('visibilitychange', this.boundVisibilityHandler);
+
+    if (this.visibilitySuspendTimer !== null) {
+      clearTimeout(this.visibilitySuspendTimer);
+      this.visibilitySuspendTimer = null;
+    }
+    if (this.visibilityResumeTimer !== null) {
+      clearTimeout(this.visibilityResumeTimer);
+      this.visibilityResumeTimer = null;
+    }
+    if (this.breathStopTimer !== null) {
+      clearTimeout(this.breathStopTimer);
+      this.breathStopTimer = null;
+    }
+
+    if (this.activeBreathSource) {
+      try {
+        this.activeBreathSource.onended = null;
+        this.activeBreathSource.stop();
+      } catch (_err) {}
+      try {
+        this.activeBreathSource.disconnect();
+      } catch (_err) {}
+      this.activeBreathSource = null;
+    }
+
+    for (const track of this.tracks.values()) {
+      if (track.stopTimer !== null) {
+        clearTimeout(track.stopTimer);
+        track.stopTimer = null;
+      }
+      if (track.source) {
+        try {
+          track.source.onended = null;
+          track.source.stop();
+        } catch (_err) {}
+        try {
+          track.source.disconnect();
+        } catch (_err) {}
+        track.source = null;
+      }
+      if (track.gainNode) {
+        try {
+          track.gainNode.disconnect();
+        } catch (_err) {}
+        track.gainNode = null;
+      }
+      if (track.eqNode) {
+        try {
+          track.eqNode.disconnect();
+        } catch (_err) {}
+        track.eqNode = null;
+      }
+      track.rawBuffer = null;
+      track.buffer = null;
+    }
+
+    [this.musicBus, this.sfxAmbientBus, this.sfxSyncBus, this.masterLowPass, this.masterGain].forEach(
+      (node) => {
+        if (node) {
+          try {
+            node.disconnect();
+          } catch (_err) {}
+        }
+      }
+    );
+
+    this.musicBus = null;
+    this.sfxAmbientBus = null;
+    this.sfxSyncBus = null;
+    this.masterLowPass = null;
+    this.masterGain = null;
+
+    if (this.ctx) {
+      const ctxToClose = this.ctx;
+      this.ctx = null;
+      if (ctxToClose.state !== 'closed') {
+        ctxToClose.close().catch(() => {});
+      }
+    }
+
+    this.stateListeners.clear();
+    if (singletonInstance === this) {
+      singletonInstance = null;
+    }
+  }
+}
+
+/**
+ * Acessor singleton para reutilização segura em runtime e HMR.
+ * @param {Record<string, any>} [env]
+ * @returns {AudioEngine}
+ */
+export function getAudioEngine(env = DEFAULT_ENV) {
+  if (!singletonInstance || singletonInstance.disposed) {
+    singletonInstance = new AudioEngine(env);
+  }
+  return singletonInstance;
+}

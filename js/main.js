@@ -5,6 +5,7 @@ import { GroundDust } from './particles/groundDust.js';
 import { WheatRivLayer } from './particles/wheatRivLayer.js';
 import { WebGLTransitions } from './webglTransitions.js';
 import { ScrollDirector } from './scrollDirector.js';
+import { getAudioEngine } from './audioEngine.js';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -39,6 +40,29 @@ async function bootstrap() {
 
   const webglCanvas = document.getElementById('webgl-transition');
   const webglTransitions = new WebGLTransitions(webglCanvas, env);
+  const audioEngine = getAudioEngine(env);
+  audioEngine.init();
+
+  riveController.setShot5BreathCallback(() => {
+    audioEngine.triggerBreath(0);
+  });
+
+  const audioBtn = document.getElementById('audio-toggle');
+  if (audioBtn) {
+    const labelEl = audioBtn.querySelector('.audio-toggle__label');
+    audioEngine.onStateChange(({ unlocked, muted }) => {
+      const isOn = unlocked && !muted;
+      audioBtn.classList.toggle('is-active', isOn);
+      audioBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+      if (labelEl) {
+        labelEl.textContent = isOn ? 'AUDIO ON' : 'AUDIO OFF';
+      }
+    });
+    audioBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      audioEngine.toggleMute();
+    });
+  }
 
   const scrollDirector = new ScrollDirector({
     env,
@@ -47,6 +71,7 @@ async function bootstrap() {
     groundDust,
     wheatRivLayer,
     webglTransitions,
+    audioEngine,
   });
 
   window.__CINEMA_DEBUG__ = {
@@ -56,6 +81,7 @@ async function bootstrap() {
     wheatRivLayer,
     webglTransitions,
     scrollDirector,
+    audioEngine,
   };
 
   scrollDirector.init();
@@ -82,6 +108,7 @@ async function bootstrap() {
     riveController.tick(dt, timeScale);
     groundDust?.tick(dt, timeScale);
     scrollDirector.tick(dt, timeScale);
+    audioEngine.tick(dt);
     scrollDirector.updateMouseParallax(kineticEngine.mouseX, kineticEngine.mouseY);
 
     if (webglTransitions.isTransitionActive()) {
@@ -100,6 +127,10 @@ async function bootstrap() {
     if (window.ScrollTrigger) {
       window.ScrollTrigger.refresh();
     }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    audioEngine.dispose();
   });
 }
 

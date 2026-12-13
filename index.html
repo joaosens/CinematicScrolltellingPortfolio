@@ -20,6 +20,22 @@
   <!-- Cortina inicial de pré-aquecimento dos .riv (remove watermark antes de revelar) -->
   <div id="cinema-curtain" class="cinema-curtain" aria-hidden="true"></div>
 
+  <!-- Controle minimalista de áudio Web Audio API -->
+  <button
+    id="audio-toggle"
+    class="audio-toggle"
+    type="button"
+    aria-pressed="false"
+    aria-label="Ativar ou silenciar áudio"
+  >
+    <span class="audio-toggle__bars" aria-hidden="true">
+      <span></span>
+      <span></span>
+      <span></span>
+    </span>
+    <span class="audio-toggle__label">AUDIO OFF</span>
+  </button>
+
   <!-- Trilha longa de scroll (3200vh) para pacing cinematográfico -->
   <div id="scroll-track" aria-hidden="true"></div>
 
