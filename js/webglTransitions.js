@@ -10,7 +10,7 @@
 
 import createTransition from 'https://esm.sh/gl-transition';
 import transitions from 'https://esm.sh/gl-transitions';
-import { DEFAULT_ENV, getEffectiveDpr } from './envConfig.js?v=20261213-1';
+import { DEFAULT_ENV, getEffectiveDpr } from './envConfig.js?v=20261213-2';
 
 const INK_VERT = `
 attribute vec2 a_pos;
@@ -370,6 +370,44 @@ export class WebGLTransitions {
         this.drawImpactPanel(targetCtx, impactPanel, opacity);
       }
     }
+
+    // Balão Graphic Novel visível no Shot-6 antes do Ink Bleed
+    const balloon = sceneEl.querySelector('#shot6-balloon');
+    if (balloon) {
+      const bStyle = getComputedStyle(balloon);
+      const bOpacity = parseFloat(bStyle.opacity || '0');
+      if (bOpacity > 0.02 && bStyle.visibility !== 'hidden' && bStyle.display !== 'none') {
+        this.drawSpeechBalloon(targetCtx, balloon, bStyle, bOpacity);
+      }
+    }
+  }
+
+  drawSpeechBalloon(ctx, balloonEl, bStyle, opacity) {
+    const rect = balloonEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = bStyle.backgroundColor || '#FAF9F5';
+    ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#111111';
+    ctx.strokeRect(rect.left + 0.75, rect.top + 0.75, rect.width - 1.5, rect.height - 1.5);
+
+    const words = balloonEl.querySelectorAll('.shot6-balloon__word');
+    ctx.textBaseline = 'top';
+    for (let i = 0; i < words.length; i++) {
+      const wordEl = words[i];
+      const wStyle = getComputedStyle(wordEl);
+      const wRect = wordEl.getBoundingClientRect();
+      ctx.font = `${wStyle.fontWeight || 500} ${wStyle.fontSize || '22px'} ${wStyle.fontFamily || 'Space Grotesk, sans-serif'}`;
+      ctx.fillStyle = wordEl.classList.contains('is-crimson') ? '#B91C1C' : wStyle.color || '#111111';
+      if ('letterSpacing' in ctx) {
+        ctx.letterSpacing = wStyle.letterSpacing || '0.08em';
+      }
+      ctx.fillText(wordEl.textContent || '', wRect.left, wRect.top);
+    }
+    ctx.restore();
   }
 
   drawFilteredContainer(container, targetCtx, w, h) {

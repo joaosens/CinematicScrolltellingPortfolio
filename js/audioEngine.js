@@ -9,7 +9,7 @@
  * - Submersão progressiva no Ink VFX (20000 -> 160 Hz, gain 1.0 -> 0.06) e retorno na Etapa 2
  */
 
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-1';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-2';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const clamp01 = (value) => clamp(value, 0, 1);
@@ -23,6 +23,8 @@ export const AUDIO_VOLUMES = Object.freeze({
   burning: 0.24,
   dryGrassRustling: 0.16,
   deepBreath: 0.52,
+  flipPage: 0.65,
+  voiceEnemies: 0.92,
 });
 
 export const AUDIO_FADES = Object.freeze({
@@ -32,6 +34,12 @@ export const AUDIO_FADES = Object.freeze({
   burningOut: 0.6,
   breathIn: 0.06,
   breathOut: 0.4,
+  flipIn: 0.01,
+  flipOut: 0.15,
+  voiceIn: 0.02,
+  voiceAbortOut: 0.3,
+  voiceDuckIn: 0.3,
+  voiceDuckOut: 0.5,
   musicCrossfade: 1.2,
   duckRamp: 0.4,
   mute: 0.3,
@@ -50,6 +58,7 @@ export const AUDIO_EQ = Object.freeze({
 });
 
 export const SHOT5_DUCK_GAIN = 0.7;
+export const VOICE_DUCK_GAIN = 0.72;
 export const MIN_AMBIENT_PLAYBACK_RATE = 1.0;
 export const MAX_AMBIENT_PLAYBACK_RATE = 1.35;
 
@@ -120,6 +129,22 @@ const TRACK_SPECS = {
     eqHz: null,
     defaultFadeIn: AUDIO_FADES.breathIn,
     defaultFadeOut: AUDIO_FADES.breathOut,
+  },
+  'flip-page': {
+    bus: 'sync',
+    loop: false,
+    eqType: null,
+    eqHz: null,
+    defaultFadeIn: AUDIO_FADES.flipIn,
+    defaultFadeOut: AUDIO_FADES.flipOut,
+  },
+  'i-have-no-enemies': {
+    bus: 'sync',
+    loop: false,
+    eqType: null,
+    eqHz: null,
+    defaultFadeIn: AUDIO_FADES.voiceIn,
+    defaultFadeOut: AUDIO_FADES.voiceAbortOut,
   },
 };
 
@@ -212,6 +237,20 @@ export class AudioEngine {
     this.breathStopTimer = null;
     this.breathTriggerCount = 0;
 
+    /** @type {AudioBufferSourceNode | null} */
+    this.activeFlipSource = null;
+    /** @type {number | null} */
+    this.flipStopTimer = null;
+    this.flipPlayCount = 0;
+
+    /** @type {AudioBufferSourceNode | null} */
+    this.activeVoiceSource = null;
+    /** @type {number | null} */
+    this.voiceStopTimer = null;
+    this.voicePlayCount = 0;
+    this.voiceDuckActive = false;
+    this.melancholicBaseGain = 0;
+
     /** @type {number | null} */
     this.visibilitySuspendTimer = null;
     /** @type {number | null} */
@@ -220,7 +259,10 @@ export class AudioEngine {
     /** @type {Set<(state: { unlocked: boolean, muted: boolean }) => void>} */
     this.stateListeners = new Set();
 
-    this.boundUnlockHandler = () => {
+    this.boundUnlockHandler = (event) => {
+      if (event?.target && typeof event.target.closest === 'function' && event.target.closest('#audio-toggle')) {
+        return;
+      }
       if (!this.isUnlocked && !this.disposed) {
         this.unlock();
       }
@@ -632,32 +674,46 @@ export class AudioEngine {
   }
 
   /**
-   * Dispara `deep-breath.mp3` sincronizado como one-shot apenas quando Shot-5 está ativo.
-   * Nunca entra em loop nem tem playbackRate alterado.
+   * Inicia um one-shot sincronizado no sfxSyncBus (sem alteração de playbackRate).
+   * @param {string} trackName
+   * @param {'activeBreathSource' | 'activeFlipSource' | 'activeVoiceSource'} activeField
+   * @param {'breathStopTimer' | 'flipStopTimer' | 'voiceStopTimer'} timerField
+   * @param {number} targetGain
+   * @param {number} fadeInSec
    * @param {number} [offsetSec=0]
+   * @param {(() => void) | null} [onNaturalEnd=null]
+   * @returns {boolean}
    */
-  triggerBreath(offsetSec = 0) {
-    if (this.disposed || !this.shot5Active) return;
-    const track = this.tracks.get('deep-breath');
+  _startSyncOneShot(
+    trackName,
+    activeField,
+    timerField,
+    targetGain,
+    fadeInSec,
+    offsetSec = 0,
+    onNaturalEnd = null
+  ) {
+    if (this.disposed) return false;
+    const track = this.tracks.get(trackName);
     if (!track || !track.buffer || !track.gainNode || !this.ctx || !this.isUnlocked || this.isMuted) {
-      return;
+      return false;
     }
-    if (document.hidden || this.ctx.state !== 'running') return;
+    if (document.hidden || this.ctx.state !== 'running') return false;
 
-    if (this.breathStopTimer !== null) {
-      clearTimeout(this.breathStopTimer);
-      this.breathStopTimer = null;
+    if (this[timerField] !== null) {
+      clearTimeout(this[timerField]);
+      this[timerField] = null;
     }
 
-    if (this.activeBreathSource) {
-      const oldSrc = this.activeBreathSource;
-      this.activeBreathSource = null;
+    const prevSrc = this[activeField];
+    if (prevSrc) {
+      this[activeField] = null;
       try {
-        oldSrc.onended = null;
-        oldSrc.stop();
+        prevSrc.onended = null;
+        prevSrc.stop();
       } catch (_err) {}
       try {
-        oldSrc.disconnect();
+        prevSrc.disconnect();
       } catch (_err) {}
     }
 
@@ -672,50 +728,166 @@ export class AudioEngine {
     track.gainNode.gain.cancelScheduledValues(now);
     track.gainNode.gain.setValueAtTime(0, now);
     src.start(now, safeOffset);
-    this.rampGain(track.gainNode, AUDIO_VOLUMES.deepBreath, AUDIO_FADES.breathIn);
+    this.rampGain(track.gainNode, targetGain, fadeInSec);
 
-    this.activeBreathSource = src;
-    this.breathTriggerCount += 1;
+    this[activeField] = src;
     src.onended = () => {
       try {
         src.disconnect();
       } catch (_err) {}
-      if (this.activeBreathSource === src) {
-        this.activeBreathSource = null;
+      if (this[activeField] === src) {
+        this[activeField] = null;
+        if (onNaturalEnd) onNaturalEnd();
       }
     };
+    return true;
+  }
+
+  /**
+   * Encerra um one-shot com fade-out obrigatório e só chama .stop() após o fade concluir.
+   * @param {string} trackName
+   * @param {'activeBreathSource' | 'activeFlipSource' | 'activeVoiceSource'} activeField
+   * @param {'breathStopTimer' | 'flipStopTimer' | 'voiceStopTimer'} timerField
+   * @param {number} fadeOutSec
+   * @param {((src: AudioBufferSourceNode) => boolean) | null} [shouldAbortStop=null]
+   */
+  _stopSyncOneShot(trackName, activeField, timerField, fadeOutSec, shouldAbortStop = null) {
+    const track = this.tracks.get(trackName);
+    const activeSrc = this[activeField];
+    if (!track || !track.gainNode || !this.ctx || !activeSrc) return;
+
+    this.rampGain(track.gainNode, 0, fadeOutSec);
+
+    if (this[timerField] !== null) {
+      clearTimeout(this[timerField]);
+    }
+
+    this[timerField] = window.setTimeout(() => {
+      this[timerField] = null;
+      if (shouldAbortStop && shouldAbortStop(activeSrc)) {
+        return;
+      }
+      try {
+        activeSrc.onended = null;
+        activeSrc.stop();
+      } catch (_err) {}
+      try {
+        activeSrc.disconnect();
+      } catch (_err) {}
+      if (this[activeField] === activeSrc) {
+        this[activeField] = null;
+      }
+    }, fadeOutSec * 1000 + 45);
+  }
+
+  /**
+   * @param {number} baseGain
+   */
+  getEffectiveMelancholicGain(baseGain) {
+    if (baseGain <= 0) return 0;
+    return this.voiceDuckActive ? baseGain * VOICE_DUCK_GAIN : baseGain;
+  }
+
+  /**
+   * Aplica/remove ducking suave (~28%) em melancholic.mp3 (300ms entrada / 500ms retorno).
+   * @param {boolean} active
+   */
+  setVoiceDuck(active) {
+    const next = Boolean(active);
+    if (next === this.voiceDuckActive) return;
+    this.voiceDuckActive = next;
+
+    if (this.melancholicBaseGain > 0) {
+      const rampSec = next ? AUDIO_FADES.voiceDuckIn : AUDIO_FADES.voiceDuckOut;
+      this.setLoopTrackTarget(
+        'melancholic',
+        this.getEffectiveMelancholicGain(this.melancholicBaseGain),
+        rampSec,
+        rampSec
+      );
+    }
+  }
+
+  /**
+   * Dispara `deep-breath.mp3` sincronizado como one-shot apenas quando Shot-5 está ativo.
+   * Nunca entra em loop nem tem playbackRate alterado.
+   * @param {number} [offsetSec=0]
+   */
+  triggerBreath(offsetSec = 0) {
+    if (!this.shot5Active) return;
+    if (
+      this._startSyncOneShot(
+        'deep-breath',
+        'activeBreathSource',
+        'breathStopTimer',
+        AUDIO_VOLUMES.deepBreath,
+        AUDIO_FADES.breathIn,
+        offsetSec
+      )
+    ) {
+      this.breathTriggerCount += 1;
+    }
   }
 
   /**
    * Encerra a respiração com fade-out obrigatório (400ms) e só chama .stop() após o fade concluir.
    */
   stopBreath() {
-    const track = this.tracks.get('deep-breath');
-    if (!track || !track.gainNode || !this.ctx || !this.activeBreathSource) return;
+    this._stopSyncOneShot(
+      'deep-breath',
+      'activeBreathSource',
+      'breathStopTimer',
+      AUDIO_FADES.breathOut,
+      (src) => this.shot5Active && this.activeBreathSource === src
+    );
+  }
 
-    this.rampGain(track.gainNode, 0, AUDIO_FADES.breathOut);
-
-    if (this.breathStopTimer !== null) {
-      clearTimeout(this.breathStopTimer);
+  /**
+   * Dispara SFX seco de folha/página virando no início do balão (playbackRate fixo 1.0).
+   */
+  playFlipPage() {
+    if (
+      this._startSyncOneShot(
+        'flip-page',
+        'activeFlipSource',
+        'flipStopTimer',
+        AUDIO_VOLUMES.flipPage,
+        AUDIO_FADES.flipIn,
+        0
+      )
+    ) {
+      this.flipPlayCount += 1;
     }
+  }
 
-    const capturedSrc = this.activeBreathSource;
-    this.breathStopTimer = window.setTimeout(() => {
-      this.breathStopTimer = null;
-      if (this.shot5Active && this.activeBreathSource === capturedSrc) {
-        // Caso o usuário tenha voltado ao Shot-5 antes do término, respeita o estado atual
-        return;
-      }
-      try {
-        capturedSrc.stop();
-      } catch (_err) {}
-      try {
-        capturedSrc.disconnect();
-      } catch (_err) {}
-      if (this.activeBreathSource === capturedSrc) {
-        this.activeBreathSource = null;
-      }
-    }, AUDIO_FADES.breathOut * 1000 + 45);
+  /**
+   * Dispara a fala tratada `i-have-no-enemies.mp3` com ducking em `melancholic.mp3`
+   * e restauração suave de 500ms ao término da voz + cauda do eco.
+   */
+  playShot6Voice() {
+    if (
+      this._startSyncOneShot(
+        'i-have-no-enemies',
+        'activeVoiceSource',
+        'voiceStopTimer',
+        AUDIO_VOLUMES.voiceEnemies,
+        AUDIO_FADES.voiceIn,
+        0,
+        () => this.setVoiceDuck(false)
+      )
+    ) {
+      this.voicePlayCount += 1;
+      this.setVoiceDuck(true);
+    }
+  }
+
+  /**
+   * Encerra fala e SFX do Shot 6 no scroll reverso com fade-out de 300ms e restaura `melancholic`.
+   */
+  stopShot6Dialogue() {
+    this.setVoiceDuck(false);
+    this._stopSyncOneShot('i-have-no-enemies', 'activeVoiceSource', 'voiceStopTimer', AUDIO_FADES.voiceAbortOut);
+    this._stopSyncOneShot('flip-page', 'activeFlipSource', 'flipStopTimer', AUDIO_FADES.flipOut);
   }
 
   /**
@@ -830,6 +1002,9 @@ export class AudioEngine {
         this.stage2MusicEnabled && stage2Progress > 0.1 ? AUDIO_VOLUMES.nordicStage2 : 0;
     }
 
+    this.melancholicBaseGain = melancholicTarget;
+    const effectiveMelancholic = this.getEffectiveMelancholicGain(melancholicTarget);
+
     this.setLoopTrackTarget(
       'nordic-atmosphere',
       nordicTarget,
@@ -838,7 +1013,7 @@ export class AudioEngine {
     );
     this.setLoopTrackTarget(
       'melancholic',
-      melancholicTarget,
+      effectiveMelancholic,
       AUDIO_FADES.musicCrossfade,
       AUDIO_FADES.musicCrossfade
     );
@@ -936,9 +1111,16 @@ export class AudioEngine {
     let activeLoopSources = 0;
 
     for (const [name, t] of this.tracks.entries()) {
-      const playing = name === 'deep-breath' ? Boolean(this.activeBreathSource) : Boolean(t.source);
+      const src =
+        name === 'deep-breath'
+          ? this.activeBreathSource
+          : name === 'flip-page'
+            ? this.activeFlipSource
+            : name === 'i-have-no-enemies'
+              ? this.activeVoiceSource
+              : t.source;
+      const playing = Boolean(src);
       if (playing && t.spec.loop) activeLoopSources += 1;
-      const src = name === 'deep-breath' ? this.activeBreathSource : t.source;
       tracks[name] = {
         desiredGain: Number(t.desiredGain.toFixed(3)),
         playing,
@@ -954,8 +1136,11 @@ export class AudioEngine {
       lowPassHz: Number(this.lowPassHz.toFixed(1)),
       submersionGain: Number(this.submersionGain.toFixed(3)),
       duckGain: Number(this.duckGain.toFixed(3)),
+      voiceDuckActive: this.voiceDuckActive,
       shot5Active: this.shot5Active,
       breathTriggerCount: this.breathTriggerCount,
+      flipPlayCount: this.flipPlayCount,
+      voicePlayCount: this.voicePlayCount,
       ambientPlaybackRate: Number(this.currentAmbientRate.toFixed(3)),
       stage2MusicEnabled: this.stage2MusicEnabled,
       activeLoopSources,
@@ -987,17 +1172,32 @@ export class AudioEngine {
       clearTimeout(this.breathStopTimer);
       this.breathStopTimer = null;
     }
-
-    if (this.activeBreathSource) {
-      try {
-        this.activeBreathSource.onended = null;
-        this.activeBreathSource.stop();
-      } catch (_err) {}
-      try {
-        this.activeBreathSource.disconnect();
-      } catch (_err) {}
-      this.activeBreathSource = null;
+    if (this.flipStopTimer !== null) {
+      clearTimeout(this.flipStopTimer);
+      this.flipStopTimer = null;
     }
+    if (this.voiceStopTimer !== null) {
+      clearTimeout(this.voiceStopTimer);
+      this.voiceStopTimer = null;
+    }
+
+    [
+      ['activeBreathSource', this.activeBreathSource],
+      ['activeFlipSource', this.activeFlipSource],
+      ['activeVoiceSource', this.activeVoiceSource],
+    ].forEach(([field, oneShot]) => {
+      if (oneShot) {
+        try {
+          oneShot.onended = null;
+          oneShot.stop();
+        } catch (_err) {}
+        try {
+          oneShot.disconnect();
+        } catch (_err) {}
+        this[field] = null;
+      }
+    });
+    this.voiceDuckActive = false;
 
     for (const track of this.tracks.values()) {
       if (track.stopTimer !== null) {

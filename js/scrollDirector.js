@@ -1,4 +1,16 @@
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-1';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-2';
+
+export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
+  delaySec: 1.0,
+  slideDurationSec: 0.52,
+  i: 0.18,
+  have: 0.46,
+  no: 1.48,
+  enemies: 1.82,
+  at: 2.07,
+  all: 2.3,
+  settle: 2.85,
+});
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -80,9 +92,22 @@ export class ScrollDirector {
       macroTrunk: document.getElementById('act3-macro-trunk'),
 
       shot6Char: document.querySelector('.shot6-character'),
+      shot6Balloon: document.getElementById('shot6-balloon'),
       portfolio: document.getElementById('portfolio-section'),
       portfolioHeader: document.querySelector('.portfolio-header'),
       portfolioCards: Array.from(document.querySelectorAll('.portfolio-card')),
+    };
+
+    const wordList = Array.from(document.querySelectorAll('#shot6-balloon .shot6-balloon__word'));
+    this.shot6Words = {
+      allList: wordList,
+      byKey: Object.fromEntries(wordList.map((el) => [el.dataset.word || '', el])),
+    };
+
+    this.shot6Dialogue = {
+      triggered: false,
+      timeline: null,
+      triggerCount: 0,
     };
 
     this.currentActiveScene = 'scene-act1';
@@ -804,6 +829,10 @@ export class ScrollDirector {
     const wheatLive = p >= S.shot3.start && p < S.shot4.start && !this.gates.shot3Released;
     this.setWheatActive(wheatLive);
 
+    if (p < S.shot6.start - 0.002) {
+      this.resetShot6Dialogue();
+    }
+
     if (p < S.cloudDive.start) {
       // Ato I: Shot-1 (estático + ancorado) + Impact Shot-2 (ciclos autônomos de sementes)
       this.webgl.hide();
@@ -929,6 +958,7 @@ export class ScrollDirector {
 
       const p4 = clamp01((p - S.shot6.start) / S.shot6.len);
       this.applyAct4State(p4);
+      this.triggerShot6Dialogue();
       this.audio?.updateTimelineState({ region: 'shot6' });
     } else if (p < S.ink.end) {
       // Ink Bleed Procedural (22 gotinhas naturais variadas espalhando para todos os extremos)
@@ -988,5 +1018,98 @@ export class ScrollDirector {
         item.el.style.transform = `translate3d(${tx}px, 0px, 0px) scale(${sx}, ${sy})`;
       }
     }
+  }
+
+  /**
+   * Dispara uma única vez (sem scrub) a sequência autônoma do balão no Shot 6:
+   * delay fixo de 1.0s -> flip-page.mp3 + deslize horizontal seco + i-have-no-enemies.mp3 + destaque carmesim.
+   */
+  triggerShot6Dialogue() {
+    if (this.shot6Dialogue.triggered) return;
+    const balloon = this.els.shot6Balloon;
+    const { gsap } = window;
+    if (!balloon || !gsap) return;
+
+    this.shot6Dialogue.triggered = true;
+    this.shot6Dialogue.triggerCount += 1;
+
+    const words = this.shot6Words.byKey;
+    const setWordsCrimson = (keys, active) => {
+      for (let i = 0; i < keys.length; i++) {
+        const el = words[keys[i]];
+        if (el) el.classList.toggle('is-crimson', active);
+      }
+    };
+
+    const T = SHOT6_DIALOGUE_TIMINGS;
+    const tl = gsap.timeline({ delay: T.delaySec });
+
+    tl.set(balloon, { visibility: 'visible' })
+      .call(() => {
+        this.audio?.playFlipPage();
+        this.audio?.playShot6Voice();
+      })
+      .fromTo(
+        balloon,
+        {
+          x: -36,
+          opacity: 0,
+          clipPath: 'inset(0 100% 0 0)',
+        },
+        {
+          x: 0,
+          opacity: 1,
+          clipPath: 'inset(0 0% 0 0)',
+          duration: T.slideDurationSec,
+          ease: 'power3.out',
+        },
+        0
+      )
+      .call(() => setWordsCrimson(['i'], true), null, T.i)
+      .call(() => setWordsCrimson(['have'], true), null, T.have)
+      .call(
+        () => {
+          setWordsCrimson(['i', 'have'], false);
+          setWordsCrimson(['no'], true);
+        },
+        null,
+        T.no
+      )
+      .call(() => setWordsCrimson(['enemies'], true), null, T.enemies)
+      .call(() => setWordsCrimson(['at'], true), null, T.at)
+      .call(() => setWordsCrimson(['all'], true), null, T.all)
+      .call(() => setWordsCrimson(['at', 'all'], false), null, T.settle);
+
+    this.shot6Dialogue.timeline = tl;
+  }
+
+  /**
+   * Reseta balão, timeline pendente e áudio do Shot 6 no scroll reverso sem vazar timers/listeners.
+   */
+  resetShot6Dialogue() {
+    if (!this.shot6Dialogue.triggered && !this.shot6Dialogue.timeline) return;
+
+    if (this.shot6Dialogue.timeline) {
+      this.shot6Dialogue.timeline.kill();
+      this.shot6Dialogue.timeline = null;
+    }
+    this.shot6Dialogue.triggered = false;
+
+    const balloon = this.els.shot6Balloon;
+    const { gsap } = window;
+    if (balloon && gsap) {
+      gsap.set(balloon, {
+        x: -36,
+        opacity: 0,
+        visibility: 'hidden',
+        clipPath: 'inset(0 100% 0 0)',
+      });
+    }
+
+    for (let i = 0; i < this.shot6Words.allList.length; i++) {
+      this.shot6Words.allList[i].classList.remove('is-crimson');
+    }
+
+    this.audio?.stopShot6Dialogue();
   }
 }

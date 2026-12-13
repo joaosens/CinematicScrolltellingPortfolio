@@ -673,6 +673,50 @@
   transform-origin: right bottom;
 }
 
+/* Balão Graphic Novel seco (Shot 6 — estilo Notturno sem pontinha/blur/shadow) */
+.shot6-balloon {
+  position: absolute;
+  z-index: 12;
+  left: clamp(36px, 7.5vw, 128px);
+  top: 42dvh;
+  max-width: min(560px, 48vw);
+  padding: 18px 28px;
+  border-radius: 0;
+  background-color: #FAF9F5;
+  border: 1.5px solid #111111;
+  box-shadow: none;
+  backdrop-filter: none;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  clip-path: inset(0 100% 0 0);
+  will-change: transform, opacity, clip-path;
+}
+
+.shot6-balloon__text {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.34em;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: clamp(18px, 2.05vw, 28px);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+  color: #111111;
+}
+
+.shot6-balloon__word {
+  color: #111111;
+  transition: color 0.16s ease;
+}
+
+.shot6-balloon__word.is-crimson {
+  color: #B91C1C;
+}
+
 /* ==========================================================================
    PORTFÓLIO EMERGENTE (#0A0B0E — Sem Vazamento do Shot-6)
    ========================================================================== */
@@ -883,6 +927,19 @@
     width: auto;
     aspect-ratio: 1536 / 1024;
     transform-origin: center center;
+  }
+
+  .shot6-balloon {
+    left: 20px;
+    right: 20px;
+    top: auto;
+    bottom: 9dvh;
+    max-width: none;
+    padding: 14px 20px;
+  }
+
+  .shot6-balloon__text {
+    font-size: clamp(15px, 4.4vw, 20px);
   }
 
   .leaf-group--cluster3 { top: 14dvh; transform-origin: left center; }
