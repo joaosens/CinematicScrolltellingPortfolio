@@ -1,15 +1,17 @@
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-2';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-3';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,
-  slideDurationSec: 0.52,
+  boxUnfoldSec: 0.62,
+  textSlideDelaySec: 0.1,
+  textSlideSec: 0.5,
   i: 0.18,
-  have: 0.46,
-  no: 1.48,
-  enemies: 1.82,
-  at: 2.07,
-  all: 2.3,
-  settle: 2.85,
+  have: 0.48,
+  no: 1.55,
+  enemies: 1.92,
+  at: 2.18,
+  all: 2.42,
+  settle: 3.15,
 });
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -93,6 +95,7 @@ export class ScrollDirector {
 
       shot6Char: document.querySelector('.shot6-character'),
       shot6Balloon: document.getElementById('shot6-balloon'),
+      shot6BalloonText: document.querySelector('#shot6-balloon .shot6-balloon__text'),
       portfolio: document.getElementById('portfolio-section'),
       portfolioHeader: document.querySelector('.portfolio-header'),
       portfolioCards: Array.from(document.querySelectorAll('.portfolio-card')),
@@ -107,6 +110,7 @@ export class ScrollDirector {
     this.shot6Dialogue = {
       triggered: false,
       timeline: null,
+      floatTween: null,
       triggerCount: 0,
     };
 
@@ -959,13 +963,17 @@ export class ScrollDirector {
       const p4 = clamp01((p - S.shot6.start) / S.shot6.len);
       this.applyAct4State(p4);
       this.triggerShot6Dialogue();
+      if (this.shot6Dialogue.floatTween?.paused()) {
+        this.shot6Dialogue.floatTween.resume();
+      }
       this.audio?.updateTimelineState({ region: 'shot6' });
     } else if (p < S.ink.end) {
-      // Ink Bleed Procedural (22 gotinhas naturais variadas espalhando para todos os extremos)
+      // Ink Bleed Procedural (trava o float do balão para coesão de 100% no frame capturado)
       this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
       this.applyPortfolioState(0);
       this.mouseFrozen = true;
+      this.shot6Dialogue.floatTween?.pause();
 
       this.applyAct4State(1);
       const tInk = (p - S.ink.start) / S.ink.len;
@@ -1021,17 +1029,23 @@ export class ScrollDirector {
   }
 
   /**
-   * Dispara uma única vez (sem scrub) a sequência autônoma do balão no Shot 6:
-   * delay fixo de 1.0s -> flip-page.mp3 + deslize horizontal seco + i-have-no-enemies.mp3 + destaque carmesim.
+   * Dispara uma única vez (sem scrub) a sequência fluida estilo Notturno no Shot 6:
+   * delay configurável -> flip-page.mp3 + abertura fluida da caixa + slide interno do texto + voz ecoada + carmesim.
    */
   triggerShot6Dialogue() {
     if (this.shot6Dialogue.triggered) return;
     const balloon = this.els.shot6Balloon;
+    const balloonText = this.els.shot6BalloonText;
     const { gsap } = window;
     if (!balloon || !gsap) return;
 
     this.shot6Dialogue.triggered = true;
     this.shot6Dialogue.triggerCount += 1;
+
+    if (this.shot6Dialogue.floatTween) {
+      this.shot6Dialogue.floatTween.kill();
+      this.shot6Dialogue.floatTween = null;
+    }
 
     const words = this.shot6Words.byKey;
     const setWordsCrimson = (keys, active) => {
@@ -1042,7 +1056,14 @@ export class ScrollDirector {
     };
 
     const T = SHOT6_DIALOGUE_TIMINGS;
-    const tl = gsap.timeline({ delay: T.delaySec });
+    const envDelay = Number(this.env.AUDIO_SHOT6_DELAY_SEC);
+    const delaySec = Number.isFinite(envDelay) ? clamp(envDelay, 0, 5) : T.delaySec;
+
+    if (balloonText) {
+      gsap.set(balloonText, { x: -22, opacity: 0 });
+    }
+
+    const tl = gsap.timeline({ delay: delaySec });
 
     tl.set(balloon, { visibility: 'visible' })
       .call(() => {
@@ -1052,19 +1073,47 @@ export class ScrollDirector {
       .fromTo(
         balloon,
         {
-          x: -36,
+          x: -44,
+          y: 14,
+          scaleX: 0.56,
+          scaleY: 0.78,
           opacity: 0,
-          clipPath: 'inset(0 100% 0 0)',
         },
         {
           x: 0,
+          y: 0,
+          scaleX: 1,
+          scaleY: 1,
           opacity: 1,
-          clipPath: 'inset(0 0% 0 0)',
-          duration: T.slideDurationSec,
-          ease: 'power3.out',
+          duration: T.boxUnfoldSec,
+          ease: 'expo.out',
         },
         0
-      )
+      );
+
+    if (balloonText) {
+      tl.fromTo(
+        balloonText,
+        { x: -22, opacity: 0 },
+        { x: 0, opacity: 1, duration: T.textSlideSec, ease: 'power3.out' },
+        T.textSlideDelaySec
+      );
+    }
+
+    tl.call(
+      () => {
+        if (!this.shot6Dialogue.triggered) return;
+        this.shot6Dialogue.floatTween = gsap.to(balloon, {
+          y: -3,
+          duration: 2.8,
+          ease: 'sine.inOut',
+          repeat: -1,
+          yoyo: true,
+        });
+      },
+      null,
+      T.boxUnfoldSec + 0.02
+    )
       .call(() => setWordsCrimson(['i'], true), null, T.i)
       .call(() => setWordsCrimson(['have'], true), null, T.have)
       .call(
@@ -1084,25 +1133,40 @@ export class ScrollDirector {
   }
 
   /**
-   * Reseta balão, timeline pendente e áudio do Shot 6 no scroll reverso sem vazar timers/listeners.
+   * Reseta balão, movimento contínuo, timeline pendente e áudio do Shot 6 no scroll reverso sem vazar timers.
    */
   resetShot6Dialogue() {
-    if (!this.shot6Dialogue.triggered && !this.shot6Dialogue.timeline) return;
+    if (!this.shot6Dialogue.triggered && !this.shot6Dialogue.timeline && !this.shot6Dialogue.floatTween) {
+      return;
+    }
 
     if (this.shot6Dialogue.timeline) {
       this.shot6Dialogue.timeline.kill();
       this.shot6Dialogue.timeline = null;
     }
+    if (this.shot6Dialogue.floatTween) {
+      this.shot6Dialogue.floatTween.kill();
+      this.shot6Dialogue.floatTween = null;
+    }
     this.shot6Dialogue.triggered = false;
 
     const balloon = this.els.shot6Balloon;
+    const balloonText = this.els.shot6BalloonText;
     const { gsap } = window;
     if (balloon && gsap) {
       gsap.set(balloon, {
-        x: -36,
+        x: -44,
+        y: 14,
+        scaleX: 0.56,
+        scaleY: 0.78,
         opacity: 0,
         visibility: 'hidden',
-        clipPath: 'inset(0 100% 0 0)',
+      });
+    }
+    if (balloonText && gsap) {
+      gsap.set(balloonText, {
+        x: -22,
+        opacity: 0,
       });
     }
 

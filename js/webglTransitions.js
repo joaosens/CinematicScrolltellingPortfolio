@@ -10,7 +10,7 @@
 
 import createTransition from 'https://esm.sh/gl-transition';
 import transitions from 'https://esm.sh/gl-transitions';
-import { DEFAULT_ENV, getEffectiveDpr } from './envConfig.js?v=20261213-2';
+import { DEFAULT_ENV, getEffectiveDpr } from './envConfig.js?v=20261213-3';
 
 const INK_VERT = `
 attribute vec2 a_pos;
@@ -386,27 +386,50 @@ export class WebGLTransitions {
     const rect = balloonEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
+    const textEl = balloonEl.querySelector('.shot6-balloon__text');
+    const textOpacity = textEl ? parseFloat(getComputedStyle(textEl).opacity || '1') : 1;
+
     ctx.save();
     ctx.globalAlpha = opacity;
+
+    // 1. Caixa retangular seca (#FAF9F5 + borda 1.5px #111111) com clip interno
+    ctx.beginPath();
+    ctx.rect(rect.left, rect.top, rect.width, rect.height);
+    ctx.clip();
+
     ctx.fillStyle = bStyle.backgroundColor || '#FAF9F5';
     ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+
+    // 2. Palavras alinhadas por baseline alfabética + centro exato da glyph box (zero salto vertical no Ink)
+    if (textOpacity > 0.01) {
+      const words = balloonEl.querySelectorAll('.shot6-balloon__word');
+      if (words.length > 0) {
+        const refStyle = getComputedStyle(words[0]);
+        ctx.font = `${refStyle.fontWeight || 500} ${refStyle.fontSize || '14px'} ${refStyle.fontFamily || 'Space Grotesk, sans-serif'}`;
+        ctx.textBaseline = 'alphabetic';
+        if ('letterSpacing' in ctx) {
+          ctx.letterSpacing = refStyle.letterSpacing || '0.06em';
+        }
+        const m = ctx.measureText('HI');
+        const halfGlyphHeight = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * 0.5;
+
+        ctx.save();
+        ctx.globalAlpha = opacity * textOpacity;
+        for (let i = 0; i < words.length; i++) {
+          const wordEl = words[i];
+          const wRect = wordEl.getBoundingClientRect();
+          const wStyle = getComputedStyle(wordEl);
+          ctx.fillStyle = wordEl.classList.contains('is-crimson') ? '#B91C1C' : wStyle.color || '#111111';
+          const baselineY = wRect.top + wRect.height * 0.5 + halfGlyphHeight;
+          ctx.fillText(wordEl.textContent || '', wRect.left, baselineY);
+        }
+        ctx.restore();
+      }
+    }
+
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = '#111111';
     ctx.strokeRect(rect.left + 0.75, rect.top + 0.75, rect.width - 1.5, rect.height - 1.5);
-
-    const words = balloonEl.querySelectorAll('.shot6-balloon__word');
-    ctx.textBaseline = 'top';
-    for (let i = 0; i < words.length; i++) {
-      const wordEl = words[i];
-      const wStyle = getComputedStyle(wordEl);
-      const wRect = wordEl.getBoundingClientRect();
-      ctx.font = `${wStyle.fontWeight || 500} ${wStyle.fontSize || '22px'} ${wStyle.fontFamily || 'Space Grotesk, sans-serif'}`;
-      ctx.fillStyle = wordEl.classList.contains('is-crimson') ? '#B91C1C' : wStyle.color || '#111111';
-      if ('letterSpacing' in ctx) {
-        ctx.letterSpacing = wStyle.letterSpacing || '0.08em';
-      }
-      ctx.fillText(wordEl.textContent || '', wRect.left, wRect.top);
-    }
     ctx.restore();
   }
 

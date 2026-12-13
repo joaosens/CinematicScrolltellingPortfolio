@@ -9,10 +9,14 @@
  * - Submersão progressiva no Ink VFX (20000 -> 160 Hz, gain 1.0 -> 0.06) e retorno na Etapa 2
  */
 
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-2';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-3';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const clamp01 = (value) => clamp(value, 0, 1);
+const envNum = (env, key, fallback) => {
+  const n = Number(env?.[key]);
+  return Number.isFinite(n) ? n : fallback;
+};
 
 export const AUDIO_VOLUMES = Object.freeze({
   nordicAtmosphere: 0.35,
@@ -23,8 +27,8 @@ export const AUDIO_VOLUMES = Object.freeze({
   burning: 0.24,
   dryGrassRustling: 0.16,
   deepBreath: 0.52,
-  flipPage: 0.65,
-  voiceEnemies: 0.92,
+  flipPage: 0.68,
+  voiceEnemies: 1.25,
 });
 
 export const AUDIO_FADES = Object.freeze({
@@ -58,7 +62,7 @@ export const AUDIO_EQ = Object.freeze({
 });
 
 export const SHOT5_DUCK_GAIN = 0.7;
-export const VOICE_DUCK_GAIN = 0.72;
+export const VOICE_DUCK_GAIN = 0.62;
 export const MIN_AMBIENT_PLAYBACK_RATE = 1.0;
 export const MAX_AMBIENT_PLAYBACK_RATE = 1.35;
 
@@ -162,6 +166,59 @@ export class AudioEngine {
     this.basePath = 'public/audio';
     this.stage2MusicEnabled = Number(env.AUDIO_STAGE2_MUSIC_ENABLED ?? 1) !== 0;
 
+    this.volumes = {
+      nordicAtmosphere: envNum(env, 'AUDIO_VOL_NORDIC', AUDIO_VOLUMES.nordicAtmosphere),
+      nordicStage2: envNum(env, 'AUDIO_VOL_NORDIC_STAGE2', AUDIO_VOLUMES.nordicStage2),
+      melancholic: envNum(env, 'AUDIO_VOL_MELANCHOLIC', AUDIO_VOLUMES.melancholic),
+      mountainWind: envNum(env, 'AUDIO_VOL_MOUNTAIN_WIND', AUDIO_VOLUMES.mountainWind),
+      smoothWind: envNum(env, 'AUDIO_VOL_SMOOTH_WIND', AUDIO_VOLUMES.smoothWind),
+      burning: envNum(env, 'AUDIO_VOL_BURNING', AUDIO_VOLUMES.burning),
+      dryGrassRustling: envNum(env, 'AUDIO_VOL_DRY_GRASS', AUDIO_VOLUMES.dryGrassRustling),
+      deepBreath: envNum(env, 'AUDIO_VOL_DEEP_BREATH', AUDIO_VOLUMES.deepBreath),
+      flipPage: envNum(env, 'AUDIO_VOL_FLIP_PAGE', AUDIO_VOLUMES.flipPage),
+      voiceEnemies: envNum(env, 'AUDIO_VOL_VOICE_ENEMIES', AUDIO_VOLUMES.voiceEnemies),
+    };
+
+    this.fades = {
+      ambientIn: envNum(env, 'AUDIO_FADE_AMBIENT_IN_SEC', AUDIO_FADES.ambientIn),
+      ambientOut: envNum(env, 'AUDIO_FADE_AMBIENT_OUT_SEC', AUDIO_FADES.ambientOut),
+      burningIn: envNum(env, 'AUDIO_FADE_BURNING_IN_SEC', AUDIO_FADES.burningIn),
+      burningOut: envNum(env, 'AUDIO_FADE_BURNING_OUT_SEC', AUDIO_FADES.burningOut),
+      breathIn: envNum(env, 'AUDIO_FADE_BREATH_IN_SEC', AUDIO_FADES.breathIn),
+      breathOut: envNum(env, 'AUDIO_FADE_BREATH_OUT_SEC', AUDIO_FADES.breathOut),
+      flipIn: envNum(env, 'AUDIO_FADE_FLIP_IN_SEC', AUDIO_FADES.flipIn),
+      flipOut: envNum(env, 'AUDIO_FADE_FLIP_OUT_SEC', AUDIO_FADES.flipOut),
+      voiceIn: envNum(env, 'AUDIO_FADE_VOICE_IN_SEC', AUDIO_FADES.voiceIn),
+      voiceAbortOut: envNum(env, 'AUDIO_FADE_VOICE_ABORT_OUT_SEC', AUDIO_FADES.voiceAbortOut),
+      voiceDuckIn: envNum(env, 'AUDIO_FADE_VOICE_DUCK_IN_SEC', AUDIO_FADES.voiceDuckIn),
+      voiceDuckOut: envNum(env, 'AUDIO_FADE_VOICE_DUCK_OUT_SEC', AUDIO_FADES.voiceDuckOut),
+      musicCrossfade: envNum(env, 'AUDIO_FADE_MUSIC_CROSSFADE_SEC', AUDIO_FADES.musicCrossfade),
+      duckRamp: envNum(env, 'AUDIO_FADE_DUCK_RAMP_SEC', AUDIO_FADES.duckRamp),
+      mute: envNum(env, 'AUDIO_FADE_MUTE_SEC', AUDIO_FADES.mute),
+      visibilityOut: envNum(env, 'AUDIO_FADE_VISIBILITY_OUT_SEC', AUDIO_FADES.visibilityOut),
+      visibilityIn: envNum(env, 'AUDIO_FADE_VISIBILITY_IN_SEC', AUDIO_FADES.visibilityIn),
+      filterRamp: AUDIO_FADES.filterRamp,
+    };
+
+    this.eq = {
+      smoothWindHighpassHz: envNum(env, 'AUDIO_EQ_SMOOTH_WIND_HP_HZ', AUDIO_EQ.smoothWindHighpassHz),
+      burningLowpassHz: envNum(env, 'AUDIO_EQ_BURNING_LP_HZ', AUDIO_EQ.burningLowpassHz),
+      masterLowpassOpenHz: envNum(env, 'AUDIO_EQ_MASTER_LP_OPEN_HZ', AUDIO_EQ.masterLowpassOpenHz),
+      masterLowpassQ: AUDIO_EQ.masterLowpassQ,
+      transitionDiveMinHz: envNum(env, 'AUDIO_EQ_TRANSITION_DIVE_MIN_HZ', AUDIO_EQ.transitionDiveMinHz),
+      inkDiveMinHz: envNum(env, 'AUDIO_EQ_INK_DIVE_MIN_HZ', AUDIO_EQ.inkDiveMinHz),
+    };
+
+    this.shot5DuckGain = clamp(envNum(env, 'AUDIO_SHOT5_DUCK_GAIN', SHOT5_DUCK_GAIN), 0.1, 1.0);
+    this.voiceDuckGain = clamp(envNum(env, 'AUDIO_VOICE_DUCK_GAIN', VOICE_DUCK_GAIN), 0.1, 1.0);
+    this.minAmbientRate = clamp(envNum(env, 'AUDIO_AMBIENT_MIN_RATE', MIN_AMBIENT_PLAYBACK_RATE), 0.5, 2.0);
+    this.maxAmbientRate = clamp(
+      envNum(env, 'AUDIO_AMBIENT_MAX_RATE', MAX_AMBIENT_PLAYBACK_RATE),
+      this.minAmbientRate,
+      2.5
+    );
+    this.inkMinMasterGain = clamp(envNum(env, 'AUDIO_INK_MIN_MASTER_GAIN', 0.06), 0.0, 0.5);
+
     /** @type {AudioContext | null} */
     this.ctx = null;
     /** @type {GainNode | null} */
@@ -182,12 +239,12 @@ export class AudioEngine {
     this.hiddenSuspended = false;
 
     this.submersionGain = 1.0;
-    this.lowPassHz = AUDIO_EQ.masterLowpassOpenHz;
+    this.lowPassHz = this.eq.masterLowpassOpenHz;
     this.duckGain = 1.0;
     this.shot5Active = false;
 
-    this.targetAmbientRate = MIN_AMBIENT_PLAYBACK_RATE;
-    this.currentAmbientRate = MIN_AMBIENT_PLAYBACK_RATE;
+    this.targetAmbientRate = this.minAmbientRate;
+    this.currentAmbientRate = this.minAmbientRate;
     this.lastVelocityTime = 0;
 
     this.region = 'act1';
@@ -403,9 +460,15 @@ export class AudioEngine {
             : this.sfxSyncBus;
 
       if (track.spec.eqType && track.spec.eqHz) {
+        const eqHz =
+          track.name === 'smooth-wind'
+            ? this.eq.smoothWindHighpassHz
+            : track.name === 'burning'
+              ? this.eq.burningLowpassHz
+              : track.spec.eqHz;
         const eq = ctx.createBiquadFilter();
         eq.type = track.spec.eqType;
-        eq.frequency.setValueAtTime(track.spec.eqHz, ctx.currentTime);
+        eq.frequency.setValueAtTime(eqHz, ctx.currentTime);
         eq.Q.setValueAtTime(0.707, ctx.currentTime);
         track.eqNode = eq;
         gainNode.connect(eq);
@@ -450,7 +513,7 @@ export class AudioEngine {
     if (!wasUnlocked && this.masterGain) {
       const targetMaster = this.isMuted ? 0 : this.submersionGain;
       this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
-      this.rampGain(this.masterGain, targetMaster, AUDIO_FADES.mute);
+      this.rampGain(this.masterGain, targetMaster, this.fades.mute);
     }
 
     this.applyDesiredMix();
@@ -483,7 +546,7 @@ export class AudioEngine {
         this.ctx.resume().catch(() => {});
       }
       const target = this.isMuted ? 0 : this.submersionGain;
-      this.rampGain(this.masterGain, target, AUDIO_FADES.mute);
+      this.rampGain(this.masterGain, target, this.fades.mute);
       if (this.isMuted) {
         this.stopBreath();
       }
@@ -499,14 +562,14 @@ export class AudioEngine {
         clearTimeout(this.visibilityResumeTimer);
         this.visibilityResumeTimer = null;
       }
-      this.rampGain(this.masterGain, 0, AUDIO_FADES.visibilityOut);
+      this.rampGain(this.masterGain, 0, this.fades.visibilityOut);
       this.visibilitySuspendTimer = window.setTimeout(() => {
         this.visibilitySuspendTimer = null;
         if (document.hidden && this.ctx && this.ctx.state === 'running') {
           this.hiddenSuspended = true;
           this.ctx.suspend().catch(() => {});
         }
-      }, AUDIO_FADES.visibilityOut * 1000 + 30);
+      }, this.fades.visibilityOut * 1000 + 30);
     } else {
       if (this.visibilitySuspendTimer !== null) {
         clearTimeout(this.visibilitySuspendTimer);
@@ -516,7 +579,7 @@ export class AudioEngine {
         const resumeAndFadeIn = () => {
           if (this.disposed || !this.ctx || !this.masterGain || document.hidden || this.isMuted) return;
           this.hiddenSuspended = false;
-          this.rampGain(this.masterGain, this.submersionGain, AUDIO_FADES.visibilityIn);
+          this.rampGain(this.masterGain, this.submersionGain, this.fades.visibilityIn);
         };
         if (this.ctx.state === 'suspended') {
           this.ctx.resume().then(resumeAndFadeIn).catch(() => {});
@@ -539,7 +602,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const param = gainNode.gain;
     const currentVal = Number.isFinite(param.value) ? param.value : 0;
-    const clampedTarget = clamp(Number(targetGain) || 0, 0, 1.5);
+    const clampedTarget = clamp(Number(targetGain) || 0, 0, 2.5);
 
     param.cancelScheduledValues(now);
     param.setValueAtTime(currentVal, now);
@@ -618,7 +681,7 @@ export class AudioEngine {
     const track = this.tracks.get(name);
     if (!track) return;
 
-    const nextGain = clamp(targetGain, 0, 1.5);
+    const nextGain = clamp(targetGain, 0, 2.5);
     const inSec = fadeInSec ?? track.spec.defaultFadeIn;
     const outSec = fadeOutSec ?? track.spec.defaultFadeOut;
 
@@ -785,11 +848,11 @@ export class AudioEngine {
    */
   getEffectiveMelancholicGain(baseGain) {
     if (baseGain <= 0) return 0;
-    return this.voiceDuckActive ? baseGain * VOICE_DUCK_GAIN : baseGain;
+    return this.voiceDuckActive ? baseGain * this.voiceDuckGain : baseGain;
   }
 
   /**
-   * Aplica/remove ducking suave (~28%) em melancholic.mp3 (300ms entrada / 500ms retorno).
+   * Aplica/remove ducking suave em melancholic.mp3 (300ms entrada / 500ms retorno).
    * @param {boolean} active
    */
   setVoiceDuck(active) {
@@ -798,7 +861,7 @@ export class AudioEngine {
     this.voiceDuckActive = next;
 
     if (this.melancholicBaseGain > 0) {
-      const rampSec = next ? AUDIO_FADES.voiceDuckIn : AUDIO_FADES.voiceDuckOut;
+      const rampSec = next ? this.fades.voiceDuckIn : this.fades.voiceDuckOut;
       this.setLoopTrackTarget(
         'melancholic',
         this.getEffectiveMelancholicGain(this.melancholicBaseGain),
@@ -820,8 +883,8 @@ export class AudioEngine {
         'deep-breath',
         'activeBreathSource',
         'breathStopTimer',
-        AUDIO_VOLUMES.deepBreath,
-        AUDIO_FADES.breathIn,
+        this.volumes.deepBreath,
+        this.fades.breathIn,
         offsetSec
       )
     ) {
@@ -837,7 +900,7 @@ export class AudioEngine {
       'deep-breath',
       'activeBreathSource',
       'breathStopTimer',
-      AUDIO_FADES.breathOut,
+      this.fades.breathOut,
       (src) => this.shot5Active && this.activeBreathSource === src
     );
   }
@@ -851,8 +914,8 @@ export class AudioEngine {
         'flip-page',
         'activeFlipSource',
         'flipStopTimer',
-        AUDIO_VOLUMES.flipPage,
-        AUDIO_FADES.flipIn,
+        this.volumes.flipPage,
+        this.fades.flipIn,
         0
       )
     ) {
@@ -870,8 +933,8 @@ export class AudioEngine {
         'i-have-no-enemies',
         'activeVoiceSource',
         'voiceStopTimer',
-        AUDIO_VOLUMES.voiceEnemies,
-        AUDIO_FADES.voiceIn,
+        this.volumes.voiceEnemies,
+        this.fades.voiceIn,
         0,
         () => this.setVoiceDuck(false)
       )
@@ -886,13 +949,13 @@ export class AudioEngine {
    */
   stopShot6Dialogue() {
     this.setVoiceDuck(false);
-    this._stopSyncOneShot('i-have-no-enemies', 'activeVoiceSource', 'voiceStopTimer', AUDIO_FADES.voiceAbortOut);
-    this._stopSyncOneShot('flip-page', 'activeFlipSource', 'flipStopTimer', AUDIO_FADES.flipOut);
+    this._stopSyncOneShot('i-have-no-enemies', 'activeVoiceSource', 'voiceStopTimer', this.fades.voiceAbortOut);
+    this._stopSyncOneShot('flip-page', 'activeFlipSource', 'flipStopTimer', this.fades.flipOut);
   }
 
   /**
-   * Atualiza velocidade do scroll -> mapeada APENAS aos SFX ambientais [1.0 .. 1.35].
-   * Nunca afeta músicas nem deep-breath.
+   * Atualiza velocidade do scroll -> mapeada APENAS aos SFX ambientais [min .. max].
+   * Nunca afeta músicas nem deep-breath / flip-page / voz.
    * @param {number} velocity
    */
   updateScrollVelocity(velocity) {
@@ -902,9 +965,9 @@ export class AudioEngine {
     }
     const normalized = clamp01(speed / 2200);
     this.targetAmbientRate = clamp(
-      MIN_AMBIENT_PLAYBACK_RATE + normalized * (MAX_AMBIENT_PLAYBACK_RATE - MIN_AMBIENT_PLAYBACK_RATE),
-      MIN_AMBIENT_PLAYBACK_RATE,
-      MAX_AMBIENT_PLAYBACK_RATE
+      this.minAmbientRate + normalized * (this.maxAmbientRate - this.minAmbientRate),
+      this.minAmbientRate,
+      this.maxAmbientRate
     );
   }
 
@@ -918,15 +981,15 @@ export class AudioEngine {
     const nowMs = performance.now();
 
     if (nowMs - this.lastVelocityTime > 120) {
-      this.targetAmbientRate = MIN_AMBIENT_PLAYBACK_RATE;
+      this.targetAmbientRate = this.minAmbientRate;
     }
 
     const rate = this.targetAmbientRate > this.currentAmbientRate ? 8.0 : 3.2;
     const alpha = 1 - Math.exp(-rate * safeDt);
     this.currentAmbientRate = clamp(
       this.currentAmbientRate + (this.targetAmbientRate - this.currentAmbientRate) * alpha,
-      MIN_AMBIENT_PLAYBACK_RATE,
-      MAX_AMBIENT_PLAYBACK_RATE
+      this.minAmbientRate,
+      this.maxAmbientRate
     );
 
     if (!this.ctx || !this.isUnlocked) return;
@@ -987,19 +1050,18 @@ export class AudioEngine {
       region === 'act3-shot5' ||
       region === 'trans-heatShrink'
     ) {
-      nordicTarget = AUDIO_VOLUMES.nordicAtmosphere;
+      nordicTarget = this.volumes.nordicAtmosphere;
       melancholicTarget = 0;
     } else if (region === 'shot6') {
       nordicTarget = 0;
-      melancholicTarget = AUDIO_VOLUMES.melancholic;
+      melancholicTarget = this.volumes.melancholic;
     } else if (region === 'ink') {
       nordicTarget = 0;
-      // Desaparece suavemente no fundo do mergulho do Ink VFX
-      melancholicTarget = inkProgress >= 0.7 ? 0 : AUDIO_VOLUMES.melancholic;
+      melancholicTarget = inkProgress >= 0.7 ? 0 : this.volumes.melancholic;
     } else if (region === 'stage2') {
       melancholicTarget = 0;
       nordicTarget =
-        this.stage2MusicEnabled && stage2Progress > 0.1 ? AUDIO_VOLUMES.nordicStage2 : 0;
+        this.stage2MusicEnabled && stage2Progress > 0.1 ? this.volumes.nordicStage2 : 0;
     }
 
     this.melancholicBaseGain = melancholicTarget;
@@ -1008,52 +1070,51 @@ export class AudioEngine {
     this.setLoopTrackTarget(
       'nordic-atmosphere',
       nordicTarget,
-      AUDIO_FADES.musicCrossfade,
-      AUDIO_FADES.musicCrossfade
+      this.fades.musicCrossfade,
+      this.fades.musicCrossfade
     );
     this.setLoopTrackTarget(
       'melancholic',
       effectiveMelancholic,
-      AUDIO_FADES.musicCrossfade,
-      AUDIO_FADES.musicCrossfade
+      this.fades.musicCrossfade,
+      this.fades.musicCrossfade
     );
 
-    // 2. SFX Ambientais (corte suave de 350ms na borda para nunca vazar durante as transições)
+    // 2. SFX Ambientais (corte suave na borda para nunca vazar durante as transições)
     let mountainTarget = 0;
     let smoothTarget = 0;
     let burningTarget = 0;
     let grassTarget = 0;
 
     if (region === 'act1') {
-      mountainTarget = AUDIO_VOLUMES.mountainWind;
+      mountainTarget = this.volumes.mountainWind;
     } else if (region === 'act2') {
-      smoothTarget = AUDIO_VOLUMES.smoothWind;
-      burningTarget = burningActive ? AUDIO_VOLUMES.burning : 0;
+      smoothTarget = this.volumes.smoothWind;
+      burningTarget = burningActive ? this.volumes.burning : 0;
     } else if (region === 'act3-shot5') {
-      grassTarget = AUDIO_VOLUMES.dryGrassRustling;
+      grassTarget = this.volumes.dryGrassRustling;
     } else if (region === 'stage2') {
-      grassTarget = stage2Progress > 0.06 ? AUDIO_VOLUMES.dryGrassRustling : 0;
+      grassTarget = stage2Progress > 0.06 ? this.volumes.dryGrassRustling : 0;
     }
-    // Em trans-cloudDive, trans-flameWipe, trans-heatShrink, shot6 e ink todos os ambientes ficam 0 (fade-out 350ms / 600ms)
 
-    this.setLoopTrackTarget('mountain-wind', mountainTarget, AUDIO_FADES.ambientIn, AUDIO_FADES.ambientOut);
-    this.setLoopTrackTarget('smooth-wind', smoothTarget, AUDIO_FADES.ambientIn, AUDIO_FADES.ambientOut);
-    this.setLoopTrackTarget('burning', burningTarget, AUDIO_FADES.burningIn, AUDIO_FADES.burningOut);
+    this.setLoopTrackTarget('mountain-wind', mountainTarget, this.fades.ambientIn, this.fades.ambientOut);
+    this.setLoopTrackTarget('smooth-wind', smoothTarget, this.fades.ambientIn, this.fades.ambientOut);
+    this.setLoopTrackTarget('burning', burningTarget, this.fades.burningIn, this.fades.burningOut);
     this.setLoopTrackTarget(
       'dry-grass-rustling',
       grassTarget,
-      AUDIO_FADES.ambientIn,
-      AUDIO_FADES.ambientOut
+      this.fades.ambientIn,
+      this.fades.ambientOut
     );
 
     // 3. Ducking + lifecycle da respiração no Shot 5
     if (shot5Active !== this.shot5Active) {
       this.shot5Active = shot5Active;
-      this.duckGain = shot5Active ? SHOT5_DUCK_GAIN : 1.0;
+      this.duckGain = shot5Active ? this.shot5DuckGain : 1.0;
 
       if (this.ctx && this.musicBus && this.sfxAmbientBus) {
-        this.rampGain(this.musicBus, this.duckGain, AUDIO_FADES.duckRamp);
-        this.rampGain(this.sfxAmbientBus, this.duckGain, AUDIO_FADES.duckRamp);
+        this.rampGain(this.musicBus, this.duckGain, this.fades.duckRamp);
+        this.rampGain(this.sfxAmbientBus, this.duckGain, this.fades.duckRamp);
       }
 
       if (shot5Active) {
@@ -1067,25 +1128,26 @@ export class AudioEngine {
     }
 
     // 4. Master Low-Pass Dive (CloudDive / FlameWipe) + Submersão Ink VFX -> Retorno Etapa 2
-    let targetLowPassHz = AUDIO_EQ.masterLowpassOpenHz;
+    let targetLowPassHz = this.eq.masterLowpassOpenHz;
     let targetSubmersionGain = 1.0;
+    const inkMinGain = this.inkMinMasterGain;
 
     if (region === 'trans-cloudDive' || region === 'trans-flameWipe') {
       const dive = Math.sin(transitionProgress * Math.PI);
       targetLowPassHz =
-        AUDIO_EQ.masterLowpassOpenHz *
-        Math.pow(AUDIO_EQ.transitionDiveMinHz / AUDIO_EQ.masterLowpassOpenHz, dive);
+        this.eq.masterLowpassOpenHz *
+        Math.pow(this.eq.transitionDiveMinHz / this.eq.masterLowpassOpenHz, dive);
       targetSubmersionGain = 1.0;
     } else if (region === 'ink') {
       targetLowPassHz =
-        AUDIO_EQ.masterLowpassOpenHz *
-        Math.pow(AUDIO_EQ.inkDiveMinHz / AUDIO_EQ.masterLowpassOpenHz, inkProgress);
-      targetSubmersionGain = 1.0 - 0.94 * inkProgress;
+        this.eq.masterLowpassOpenHz *
+        Math.pow(this.eq.inkDiveMinHz / this.eq.masterLowpassOpenHz, inkProgress);
+      targetSubmersionGain = 1.0 - (1.0 - inkMinGain) * inkProgress;
     } else if (region === 'stage2') {
       targetLowPassHz =
-        AUDIO_EQ.inkDiveMinHz *
-        Math.pow(AUDIO_EQ.masterLowpassOpenHz / AUDIO_EQ.inkDiveMinHz, stage2Progress);
-      targetSubmersionGain = 0.06 + 0.94 * stage2Progress;
+        this.eq.inkDiveMinHz *
+        Math.pow(this.eq.masterLowpassOpenHz / this.eq.inkDiveMinHz, stage2Progress);
+      targetSubmersionGain = inkMinGain + (1.0 - inkMinGain) * stage2Progress;
     }
 
     const lowPassChanged = Math.abs(targetLowPassHz - this.lowPassHz) > 0.5;
@@ -1094,11 +1156,11 @@ export class AudioEngine {
     this.submersionGain = targetSubmersionGain;
 
     if (this.ctx && this.masterLowPass && lowPassChanged) {
-      this.rampFrequency(this.masterLowPass, targetLowPassHz, AUDIO_FADES.filterRamp);
+      this.rampFrequency(this.masterLowPass, targetLowPassHz, this.fades.filterRamp);
     }
 
     if (this.ctx && this.masterGain && submersionChanged && !this.isMuted && !document.hidden) {
-      this.rampGain(this.masterGain, targetSubmersionGain, AUDIO_FADES.filterRamp);
+      this.rampGain(this.masterGain, targetSubmersionGain, this.fades.filterRamp);
     }
   }
 
