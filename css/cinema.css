@@ -161,34 +161,34 @@ body.is-preloading .audio-toggle {
   white-space: nowrap;
 }
 
-/* Controle minimalista de áudio (Web Audio API) */
+/* Controle minimalista de áudio (Web Audio API — caixa retangular seca) */
 .audio-toggle {
   position: fixed;
-  top: 20px;
-  right: 24px;
+  top: clamp(18px, 3dvh, 30px);
+  right: clamp(20px, 3.2vw, 48px);
   z-index: 750;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
-  background: rgba(10, 11, 14, 0.72);
-  backdrop-filter: blur(8px);
-  color: rgba(244, 244, 245, 0.78);
-  font-family: 'Space Grotesk', system-ui, sans-serif;
-  font-size: 11px;
+  gap: 10px;
+  padding: 9px 16px;
+  border: 1px solid rgba(245, 243, 239, 0.42);
+  border-radius: 0;
+  background: rgba(5, 4, 6, 0.68);
+  backdrop-filter: none;
+  color: rgba(245, 243, 239, 0.88);
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: border-color 0.25s ease, color 0.25s ease, background-color 0.25s ease, transform 0.2s ease;
+  transition: border-color 0.25s ease, color 0.25s ease, background-color 0.25s ease;
 }
 
 .audio-toggle:hover {
-  border-color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(245, 243, 239, 0.82);
   color: #ffffff;
-  background: rgba(18, 20, 26, 0.88);
+  background: rgba(12, 8, 10, 0.88);
 }
 
 .audio-toggle:focus-visible {
@@ -874,7 +874,7 @@ body.is-preloading .audio-toggle {
   position: fixed;
   inset: 0;
   z-index: 600;
-  background-color: #0A0B0E;
+  background-color: #030305;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -885,30 +885,68 @@ body.is-preloading .audio-toggle {
   pointer-events: auto;
 }
 
+/* Único WebGLRenderer atrás dos textos (z:4 < z:8) para 100% nitidez e zero obstrução */
 .stage2-webgl {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
-  z-index: 8;
+  z-index: 4;
   pointer-events: none;
+}
+
+/* Header fixo da Etapa 2 (SENS LABS — JOÃO SENS) */
+.stage2-header {
+  position: fixed;
+  top: clamp(22px, 3.4dvh, 36px);
+  left: clamp(24px, 3.4vw, 52px);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(14px, 1.8vw, 26px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.stage2-header__brand {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(13px, 1.25vw, 18px);
+  font-weight: 500;
+  letter-spacing: 0.44em;
+  color: rgba(245, 243, 239, 0.92);
+  text-transform: uppercase;
+}
+
+.stage2-header__rule {
+  width: clamp(22px, 2.5vw, 38px);
+  height: 1px;
+  background-color: rgba(245, 243, 239, 0.55);
+}
+
+.stage2-header__author {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(9px, 0.72vw, 11px);
+  font-weight: 400;
+  letter-spacing: 0.38em;
+  color: rgba(245, 243, 239, 0.72);
+  text-transform: uppercase;
 }
 
 .stage2-dagger-hitbox {
   position: fixed;
   top: 12dvh;
-  bottom: 12dvh;
-  width: 44vw;
-  z-index: 12;
+  bottom: 8dvh;
+  width: 40vw;
+  z-index: 14;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 24px;
+  padding-bottom: clamp(24px, 5dvh, 52px);
   cursor: grab;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.35s ease;
   user-select: none;
 }
 
@@ -930,20 +968,18 @@ body.is-preloading .audio-toggle {
 }
 
 .stage2-dagger-hint {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: 'Cinzel', Georgia, serif;
   font-size: 10px;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.28em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  padding: 6px 12px;
-  background: rgba(10, 11, 14, 0.55);
+  color: rgba(245, 243, 239, 0.7);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
 }
 
 .stage2-frame {
   position: absolute;
   inset: 0;
-  z-index: 6;
+  z-index: 8;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
@@ -954,105 +990,218 @@ body.is-preloading .audio-toggle {
   pointer-events: auto;
 }
 
+/* Frame 1: Abertura Dimensional */
 .stage2-f1-center {
   position: absolute;
   left: 50%;
-  bottom: clamp(40px, 10dvh, 96px);
+  bottom: clamp(20px, 5.2dvh, 48px);
   transform: translate3d(-50%, 0, 0);
   text-align: center;
-  max-width: min(560px, 86vw);
+  width: min(960px, 90vw);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: clamp(12px, 1.8dvh, 20px);
 }
 
-.stage2-eyebrow {
-  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-  font-size: 11px;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: #B91C1C;
+.stage2-title-wrap {
+  position: relative;
+  display: inline-block;
+  padding: 2px 0;
 }
 
-.stage2-lead {
+.stage2-title-wrap--hero {
+  display: inline-block;
+}
+
+.blood-ink-anchor {
+  position: absolute;
+  left: -18%;
+  top: -62%;
+  width: 126%;
+  height: 224%;
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.blood-ink-anchor--secondary {
+  left: 34%;
+  top: -32%;
+  width: 102%;
+  height: 192%;
+}
+
+.blood-ink-anchor--f1 {
+  left: 42%;
+  top: 4%;
+  width: 74%;
+  height: 136%;
+}
+
+.stage2-title {
+  position: relative;
+  z-index: 2;
   margin: 0;
-  font-family: 'Space Grotesk', system-ui, sans-serif;
-  font-size: clamp(14px, 1.35vw, 18px);
-  line-height: 1.5;
-  color: rgba(244, 244, 245, 0.78);
+  font-family: 'Bebas Neue', 'Oswald', Impact, sans-serif;
+  font-size: clamp(3.15rem, 5.3vw, 5.5rem);
+  font-weight: 400;
+  line-height: 0.90;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: #F5F3EF;
+  text-shadow: 0 6px 30px rgba(0, 0, 0, 0.9), 0 2px 10px rgba(0, 0, 0, 0.85);
 }
 
+.stage2-title--hero {
+  font-size: clamp(3.4rem, 5.75vw, 6.1rem);
+  line-height: 0.92;
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+.stage2-title--stacked {
+  font-size: clamp(3.0rem, 4.9vw, 5.05rem);
+  line-height: 0.90;
+}
+
+.stage2-title--md {
+  font-size: clamp(2.45rem, 3.8vw, 4.1rem);
+  line-height: 0.90;
+}
+
+.stage2-f1-sub {
+  margin: 0;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(9px, 0.72vw, 11px);
+  font-weight: 400;
+  letter-spacing: 0.38em;
+  text-transform: uppercase;
+  color: rgba(245, 243, 239, 0.78);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+}
+
+.stage2-f1-scroll {
+  margin-top: clamp(4px, 0.9dvh, 10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 9px;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: rgba(245, 243, 239, 0.72);
+}
+
+.stage2-f1-scroll__line {
+  display: block;
+  width: 1px;
+  height: clamp(24px, 4.2dvh, 42px);
+  background: linear-gradient(to bottom, rgba(245, 243, 239, 0.78), rgba(245, 243, 239, 0));
+}
+
+/* Estações 2 & 3 (Pin / Dwell) */
 .stage2-station {
   display: flex;
   align-items: center;
-  padding: clamp(28px, 5vw, 84px);
+  padding-top: clamp(48px, 6dvh, 72px);
 }
 
 .stage2-station--right {
   justify-content: flex-end;
-  padding-right: clamp(76px, 9.5vw, 152px);
+  padding-right: clamp(120px, 14.5vw, 240px);
 }
 
 .stage2-station--left {
   justify-content: flex-start;
-  padding-left: clamp(76px, 9.5vw, 152px);
+  padding-left: clamp(120px, 14.5vw, 240px);
 }
 
 .stage2-station__panel {
-  width: min(500px, 42vw);
+  width: min(560px, 43vw);
   display: flex;
   flex-direction: column;
-  gap: clamp(18px, 2.4vw, 30px);
+  align-items: flex-start;
+  gap: clamp(22px, 3dvh, 36px);
 }
 
-/* Vitrine Rotatória Circular */
+.stage2-station__panel > .rotary-showcase {
+  align-self: center;
+  margin-right: 10%;
+}
+
+/* Frame 4: Horizontal Showcase Esquerda + Editorial Direita */
+.stage2-f4-layout {
+  position: absolute;
+  left: clamp(42px, 5.2vw, 96px);
+  top: 47%;
+  transform: translate3d(0, -50%, 0);
+  display: flex;
+  align-items: center;
+  gap: clamp(28px, 3.8vw, 56px);
+  max-width: 66vw;
+}
+
+.stage2-f4-layout .stage2-editorial {
+  max-width: 470px;
+}
+
+/* Vitrine Rotatória Circular (Precision Camera Reticle) */
 .rotary-showcase {
   position: relative;
-  width: clamp(170px, 16vw, 240px);
+  width: clamp(185px, 15.8vw, 246px);
   aspect-ratio: 1 / 1;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   will-change: transform, opacity;
 }
 
-.rotary-showcase--compact {
-  width: clamp(150px, 13.5vw, 200px);
+.rotary-showcase--large {
+  width: clamp(210px, 19.5vw, 290px);
 }
 
-.rotary-showcase--mini {
-  width: clamp(92px, 8vw, 124px);
+.rotary-showcase--md {
+  width: clamp(160px, 14.5vw, 224px);
 }
 
-.rotary-showcase__ring {
+.rotary-showcase__reticle {
   position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 1px dashed rgba(255, 255, 255, 0.22);
-  border-top-color: rgba(185, 28, 28, 0.85);
-  animation: rotarySpin 18s linear infinite;
+  inset: -13.5%;
+  width: 127%;
+  height: 127%;
+  pointer-events: none;
+  overflow: visible;
 }
 
-.rotary-showcase__ring--inner {
-  inset: 12px;
-  border-style: solid;
-  border-color: rgba(255, 255, 255, 0.08);
-  border-right-color: rgba(255, 255, 255, 0.48);
-  animation: rotarySpin 12s linear infinite reverse;
+.rotary-showcase__ticks {
+  transform-box: view-box;
+  transform-origin: 130px 130px;
+  animation: rotarySpin 48s linear infinite;
 }
 
 .rotary-showcase__disc {
   position: relative;
-  width: 68%;
-  height: 68%;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: radial-gradient(circle at 35% 30%, #1d2028 0%, #090a0d 80%);
+  border: 1px solid rgba(245, 243, 239, 0.78);
+  background: radial-gradient(circle at 38% 35%, #23090c 0%, #050406 82%);
+  box-shadow: inset 0 0 38px rgba(0, 0, 0, 0.88), 0 0 46px rgba(122, 8, 16, 0.24);
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.rotary-showcase__disc::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 60% 62%, rgba(145, 16, 22, 0.28) 0%, rgba(4, 3, 5, 0.62) 72%);
+  pointer-events: none;
 }
 
 .rotary-showcase__disc img {
@@ -1060,30 +1209,30 @@ body.is-preloading .audio-toggle {
   height: 100%;
   object-fit: cover;
   opacity: 0.72;
-  filter: contrast(1.08) saturate(0.85);
+  filter: grayscale(0.42) contrast(1.28) saturate(0.72) brightness(0.68);
 }
 
 .rotary-showcase__index {
   position: absolute;
-  inset: auto;
+  left: 14%;
+  top: 48%;
+  transform: translateY(-50%);
+  z-index: 2;
   font-family: 'Cinzel', Georgia, serif;
-  font-size: clamp(16px, 1.5vw, 22px);
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: #FFFFFF;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  font-size: clamp(17px, 1.55vw, 24px);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #F5F3EF;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
 }
 
-.rotary-showcase__orbit {
-  position: absolute;
-  bottom: -22px;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-size: 9px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: rgba(244, 244, 245, 0.56);
+.rotary-showcase__index::after {
+  content: '';
+  display: block;
+  width: 22px;
+  height: 1px;
+  margin-top: 6px;
+  background-color: rgba(245, 243, 239, 0.78);
 }
 
 @keyframes rotarySpin {
@@ -1095,111 +1244,122 @@ body.is-preloading .audio-toggle {
   }
 }
 
-/* Conteúdo Editorial + Âncoras Blood Ink GLSL */
+/* Conteúdo Editorial Transparente (zero caixa opaca — lê sobre a névoa e o Blood Ink) */
 .stage2-editorial {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 20px 24px;
-  background: rgba(12, 13, 18, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  gap: clamp(14px, 1.8dvh, 20px);
+  padding: 0;
+  background: transparent;
+  border: none;
   will-change: transform, opacity;
 }
 
 .stage2-editorial--compact {
-  padding: 16px 20px;
-  max-width: 340px;
-}
-
-.stage2-tag {
-  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-  font-size: 10px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: rgba(244, 244, 245, 0.62);
-}
-
-.stage2-title-wrap {
-  position: relative;
-  display: inline-block;
-  padding: 6px 0;
-}
-
-.blood-ink-anchor {
-  position: absolute;
-  left: -8%;
-  top: -36%;
-  width: 78%;
-  height: 175%;
-  pointer-events: auto;
-  z-index: 1;
-}
-
-.stage2-title {
-  position: relative;
-  z-index: 2;
-  margin: 0;
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: clamp(1.35rem, 2.3vw, 2.2rem);
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: 0.04em;
-  color: #F8FAFC;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.92), 0 0 24px rgba(0, 0, 0, 0.78);
-}
-
-.stage2-title--sm {
-  font-size: clamp(1.1rem, 1.6vw, 1.55rem);
+  max-width: 390px;
+  gap: clamp(12px, 1.5dvh, 18px);
 }
 
 .stage2-desc {
   position: relative;
   z-index: 2;
   margin: 0;
-  font-size: clamp(13px, 1vw, 15px);
-  line-height: 1.55;
-  color: rgba(228, 228, 231, 0.78);
-}
-
-.stage2-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 10px;
-  letter-spacing: 0.18em;
+  max-width: 460px;
+  padding-left: 16px;
+  border-left: 1px solid rgba(245, 243, 239, 0.44);
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(9.5px, 0.74vw, 11.5px);
+  font-weight: 500;
+  line-height: 1.82;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(244, 244, 245, 0.6);
+  color: rgba(245, 243, 239, 0.88);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
 }
 
-.stage2-meta__action {
-  color: #FFFFFF;
+.stage2-tags-line {
+  position: relative;
+  z-index: 2;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(245, 243, 239, 0.24);
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(9px, 0.68vw, 10.5px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(245, 243, 239, 0.74);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
 }
 
-/* Frame 5: Oposição Diagonal */
+.stage2-btn {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 20px;
+  align-self: flex-start;
+  border-radius: 0;
+  border: 1px solid rgba(245, 243, 239, 0.56);
+  background: rgba(5, 4, 6, 0.46);
+  color: #F5F3EF;
+  padding: 12px 26px;
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: clamp(10px, 0.76vw, 11.5px);
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.stage2-btn:hover,
+.stage2-btn:focus-visible {
+  background-color: #F5F3EF;
+  color: #050406;
+  border-color: #F5F3EF;
+  outline: none;
+}
+
+.stage2-btn__arrow {
+  position: relative;
+  display: inline-block;
+  width: 28px;
+  height: 1px;
+  background-color: currentColor;
+}
+
+.stage2-btn__arrow::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-top: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+
+/* Frame 5: Oposição Diagonal Separada pela Corrente */
 .stage2-f5-node {
   position: absolute;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  flex-direction: row;
+  align-items: center;
+  gap: clamp(20px, 2.6vw, 38px);
 }
 
 .stage2-f5-node--tl {
-  top: clamp(32px, 8dvh, 84px);
-  left: clamp(28px, 6vw, 88px);
+  top: clamp(78px, 10.5dvh, 116px);
+  left: clamp(38px, 5vw, 92px);
+  max-width: 58vw;
 }
 
 .stage2-f5-node--br {
-  bottom: clamp(32px, 8dvh, 84px);
-  right: clamp(28px, 6vw, 88px);
-  align-items: flex-end;
-  text-align: right;
-}
-
-.stage2-f5-node--br .stage2-editorial {
-  text-align: left;
+  bottom: clamp(38px, 7.5dvh, 88px);
+  right: clamp(38px, 5vw, 92px);
+  max-width: 56vw;
 }
 
 /* ==========================================================================
@@ -1314,6 +1474,26 @@ body.is-preloading .audio-toggle {
   .leaf-group--solo1 { top: 26dvh; }
   .leaf-group--solo2 { top: 8dvh; }
 
+  .stage2-header {
+    top: 16px;
+    left: 16px;
+    gap: 10px;
+  }
+
+  .stage2-header__brand {
+    font-size: 12px;
+    letter-spacing: 0.28em;
+  }
+
+  .stage2-header__rule {
+    width: 16px;
+  }
+
+  .stage2-header__author {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+  }
+
   .stage2-station {
     align-items: flex-end;
     justify-content: center;
@@ -1326,29 +1506,62 @@ body.is-preloading .audio-toggle {
     gap: 14px;
   }
 
-  .rotary-showcase {
-    width: 112px;
+  .stage2-station__panel > .rotary-showcase {
+    align-self: flex-start;
+    margin-right: 0;
+  }
+
+  .stage2-f4-layout {
+    left: 18px;
+    right: 18px;
+    top: auto;
+    bottom: 24px;
+    transform: none;
+    max-width: none;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .rotary-showcase,
+  .rotary-showcase--large,
+  .rotary-showcase--md {
+    width: 118px;
+  }
+
+  .stage2-title {
+    font-size: clamp(2.2rem, 9vw, 3.1rem);
+  }
+
+  .stage2-title--hero {
+    font-size: clamp(2.35rem, 9.5vw, 3.3rem);
   }
 
   .stage2-dagger-hitbox {
-    top: 8dvh;
+    top: 10dvh;
     bottom: auto;
-    height: 38dvh;
+    height: 36dvh;
     left: 12vw !important;
     right: 12vw !important;
     width: auto;
   }
 
+  .stage2-f5-node {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    max-width: none;
+  }
+
   .stage2-f5-node--tl {
-    top: 6dvh;
+    top: 64px;
     left: 18px;
     right: 18px;
   }
 
   .stage2-f5-node--br {
-    bottom: 4dvh;
+    bottom: 22px;
     left: 18px;
     right: 18px;
-    align-items: flex-start;
   }
 }
