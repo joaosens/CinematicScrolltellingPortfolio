@@ -49,6 +49,7 @@
             data-rive-sm="WindStateMachine"
             data-rive-anim="WindLoop"
             data-rive-fit="contain"
+            data-rive-align="bottomCenter"
           >
             <canvas aria-label="Criança sentada observando o horizonte"></canvas>
           </div>
@@ -104,6 +105,7 @@
             data-rive-sm="WindStateMachine"
             data-rive-anim="WindLoop"
             data-rive-fit="contain"
+            data-rive-align="bottomCenter"
           >
             <canvas aria-label="Rosto sorridente da criança"></canvas>
           </div>
@@ -127,10 +129,10 @@
           />
         </div>
 
-        <!-- Z:2 Trigo Fundo via Canvas 2D instanciando overlay/shot-3(2).riv (acima do campo base) -->
+        <!-- Z:2 Trigo Fundo via Canvas 2D (instâncias pequenas atrás do personagem) -->
         <canvas id="canvas-wheat-back" class="wheat-riv-canvas wheat-riv-canvas--back" aria-hidden="true"></canvas>
 
-        <!-- Z:3 Character (shot-3.riv apenas uma vez, mais baixo preenchendo ~1/3 inferior) -->
+        <!-- Z:3 Character (shot-3.riv com 2/5 inferiores cobertos pelo overlay/shot-3.riv) -->
         <div class="scene__char-wrap shot3-character-wrap" data-edge-parallax="bottom" data-parallax-depth="0.55">
           <div
             class="rive-stage shot3-character"
@@ -139,12 +141,16 @@
             data-rive-sm="WindStateMachine"
             data-rive-anim="WindLoop"
             data-rive-fit="contain"
+            data-rive-align="bottomCenter"
           >
             <canvas aria-label="Guerreiro de costas com capa ao vento"></canvas>
           </div>
         </div>
 
-        <!-- Z:4 Trigo Overlay Rive (caixa ampliada para zero cortes nos frames) -->
+        <!-- Z:4 Trigo Meio via Canvas 2D (instâncias médias no plano do personagem) -->
+        <canvas id="canvas-wheat-mid" class="wheat-riv-canvas wheat-riv-canvas--mid" aria-hidden="true"></canvas>
+
+        <!-- Z:5 Trigo Overlay Rive (sem clipping em janelas desktop, cobrindo 2/5 do corpo) -->
         <div class="scene__char-wrap shot3-overlay-wrap" data-edge-parallax="bottom" data-parallax-depth="0.85">
           <div
             class="rive-stage shot3-overlay-rive"
@@ -152,14 +158,14 @@
             data-rive-artboard="OverlayShot3"
             data-rive-sm="WindStateMachine"
             data-rive-anim="WindLoop"
-            data-rive-fit="fitWidth"
+            data-rive-fit="contain"
             data-rive-align="bottomCenter"
           >
             <canvas aria-label="Campo de trigo dourado balançando"></canvas>
           </div>
         </div>
 
-        <!-- Z:5 Trigo Frente via Canvas 2D (overlay/shot-3(2).riv em tamanhos variados) -->
+        <!-- Z:6 Trigo Frente via Canvas 2D (instâncias maiores na frente de tudo) -->
         <canvas id="canvas-wheat-front" class="wheat-riv-canvas wheat-riv-canvas--front" aria-hidden="true"></canvas>
 
         <!-- Única fonte Rive para os trigos dobrando ao vento (shot-3(2).riv) -->
@@ -379,6 +385,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js"></script>
 
   <!-- Aplicação ES Modules -->
-  <script type="module" src="js/main.js?v=2"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>

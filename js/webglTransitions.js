@@ -174,6 +174,8 @@ export class WebGLTransitions {
 
     this.capturedFromKey = null;
     this.capturedToKey = null;
+    this.activeMode = null;
+    this.lastGlArgs = null;
     this.visible = false;
 
     this.initWebGL();
@@ -478,16 +480,16 @@ export class WebGLTransitions {
       fRect.height - border
     );
 
-    // 4. Character com Frame Break 3D
+    // 4. Character com Frame Break 3D (laterais/base cobertos abaixo pela borda de z:7)
     const charWrap = panelEl.querySelector('.impact-panel__character-wrap');
     if (charWrap) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(
-        fRect.left + border,
+        fRect.left,
         0,
-        Math.max(1, fRect.width - border * 2),
-        fRect.bottom - border
+        fRect.width,
+        fRect.bottom
       );
       ctx.clip();
 
@@ -497,6 +499,16 @@ export class WebGLTransitions {
       }
       ctx.restore();
     }
+
+    // 4b. Moldura esquerda/direita/base sobre o personagem (espelha .impact-panel::after contra fresta 1px)
+    ctx.strokeStyle = '#040507';
+    ctx.lineWidth = border;
+    ctx.beginPath();
+    ctx.moveTo(fRect.left + border * 0.5, fRect.top);
+    ctx.lineTo(fRect.left + border * 0.5, fRect.bottom - border * 0.5);
+    ctx.lineTo(fRect.right - border * 0.5, fRect.bottom - border * 0.5);
+    ctx.lineTo(fRect.right - border * 0.5, fRect.top);
+    ctx.stroke();
 
     // 5. Vídeo ember.mp4 no Shot-4 (suavizado em tempCanvas com feather idêntico ao CSS)
     const emberVid = panelEl.querySelector('#shot4-ember-video');
@@ -613,12 +625,24 @@ export class WebGLTransitions {
   }
 
   hide() {
+    this.activeMode = null;
+    this.lastGlArgs = null;
     if (this.visible) {
       this.visible = false;
       this.canvas.style.opacity = '0';
       this.canvas.style.visibility = 'hidden';
       this.invalidateCache();
     }
+  }
+
+  isTransitionActive() {
+    return this.visible && this.activeMode === 'gl' && this.lastGlArgs !== null;
+  }
+
+  redrawLiveDestination() {
+    if (!this.isTransitionActive()) return;
+    const { kind, key, fromScene, toScene, progress, params } = this.lastGlArgs;
+    this.renderGlTransition(kind, key, fromScene, toScene, progress, params);
   }
 
   renderGlTransition(kind, key, fromScene, toScene, progress, params) {
@@ -630,21 +654,19 @@ export class WebGLTransitions {
     if (!gl || !runner) return;
 
     this.show();
+    this.activeMode = 'gl';
+    this.lastGlArgs = { kind, key, fromScene, toScene, progress, params };
 
     const fromKey = `${key}-from`;
-    const toKey = `${key}-to`;
-
     if (this.capturedFromKey !== fromKey) {
       this.captureScene(fromScene, this.fromCanvas, this.fromCtx);
       this.uploadTexture(this.fromTex, this.fromCanvas, this.fromCanvas.width, this.fromCanvas.height);
       this.capturedFromKey = fromKey;
     }
 
-    if (this.capturedToKey !== toKey) {
-      this.captureScene(toScene, this.toCanvas, this.toCtx);
-      this.uploadTexture(this.toTex, this.toCanvas, this.toCanvas.width, this.toCanvas.height);
-      this.capturedToKey = toKey;
-    }
+    // Destino captura SEMPRE o frame ao vivo atual do ATO entrante (nunca estático do frame 0)
+    this.captureScene(toScene, this.toCanvas, this.toCtx);
+    this.uploadTexture(this.toTex, this.toCanvas, this.toCanvas.width, this.toCanvas.height);
 
     this.bindVertexAttrib();
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -664,6 +686,8 @@ export class WebGLTransitions {
     if (!gl || !prog) return;
 
     this.show();
+    this.activeMode = 'ink';
+    this.lastGlArgs = null;
 
     const fromKey = 'climax-ink-from';
     if (this.capturedFromKey !== fromKey) {

@@ -22,11 +22,10 @@ const LEAF_CYCLE_SPECS = [
 
 /**
  * Orquestra os 3 atos cinematográficos + clímax:
- * - Pacing com ciclos determinísticos de 3 passagens (shot-2(2).png, shot-3(2).riv, shot-5(3).png)
- *   garantindo todos os assets soltos 100% fora do viewport ao iniciar transições
- * - WebGL CloudDive (I->II), FlameWipe (II->III), HeatShrink (III->IV) + Ink Bleed (IV->Portfólio)
- * - Responsividade Desktop + Mobile Retrato via gsap.matchMedia()
- * - Otimizações para Firefox/Zen (cache de filtros + pausa de cenas inativas)
+ * - Física autônoma dos ciclos de vento (sem depender do scroll para mover)
+ * - Gatilho de transição após 3 ciclos naturais + término do ciclo vigente fora do viewport
+ * - Destino ao vivo em tempo real nas transições WebGL (CloudDive, FlameWipe, HeatShrink)
+ * - Layout dinâmico do Shot-3 no desktop (2/5 cobertos + zero clipping em qualquer janela)
  */
 export class ScrollDirector {
   constructor({
@@ -66,6 +65,7 @@ export class ScrollDirector {
       shot3Char: document.querySelector('.shot3-character'),
       shot3Overlay: document.querySelector('.shot3-overlay-rive'),
       wheatBack: document.getElementById('canvas-wheat-back'),
+      wheatMid: document.getElementById('canvas-wheat-mid'),
       wheatFront: document.getElementById('canvas-wheat-front'),
       impactShot4: document.getElementById('impact-shot4'),
       emberVideo: document.getElementById('shot4-ember-video'),
@@ -86,7 +86,11 @@ export class ScrollDirector {
     this.currentActiveScene = 'scene-act1';
     this.mouseFrozen = false;
     this.isPortrait = false;
+    this.rawProgress = 0;
     this.progress = 0;
+    this.prevRawProgress = 0;
+    this.lastForwardScrollTime = 0;
+    this.scrollDirection = 1;
 
     this._filterCache = new Map();
 
@@ -113,14 +117,33 @@ export class ScrollDirector {
     this.seedWobbleTweens = [];
     this.seedClusters = [];
     this.seedsActive = null;
+    this.seedCycle = {
+      active: false,
+      completedCycles: 0,
+      cycleFrac: 0,
+      parkedOut: true,
+    };
 
     this.wheatActive = null;
 
     this.leafFlutterTweens = [];
     this.leafGroups = [];
     this.leavesActive = null;
+    this.leafCycle = {
+      active: false,
+      completedCycles: 0,
+      cycleFrac: 0,
+      parkedOut: true,
+    };
+
+    this.gates = {
+      shot2Released: false,
+      shot3Released: false,
+      shot5Released: false,
+    };
 
     this.segments = this.computeSegments();
+    this.onResizeHandler = () => this.updateShot3Layout();
   }
 
   getCycles() {
@@ -195,17 +218,32 @@ export class ScrollDirector {
       this.kinetic.registerVideo(this.els.emberVideo);
     }
 
+    window.addEventListener('resize', this.onResizeHandler, { passive: true });
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.deltaY > 0) {
+          this.lastForwardScrollTime = performance.now();
+        }
+      },
+      { passive: true }
+    );
+
     const mm = gsap.matchMedia();
     mm.add('(max-width: 768px), (orientation: portrait)', () => {
       this.isPortrait = true;
+      this.updateShot3Layout();
       this.wheatRiv?.resize();
-      this.applyProgress(this.progress);
+      this.applyProgress(this.rawProgress);
       return () => {
         this.isPortrait = false;
+        this.updateShot3Layout();
         this.wheatRiv?.resize();
-        this.applyProgress(this.progress);
+        this.applyProgress(this.rawProgress);
       };
     });
+
+    this.updateShot3Layout();
 
     ScrollTrigger.create({
       trigger: '#scroll-track',
@@ -214,7 +252,15 @@ export class ScrollDirector {
       scrub: true,
       invalidateOnRefresh: true,
       onUpdate: (self) => {
-        this.kinetic.updateFromScrollVelocity(self.getVelocity());
+        const vel = self.getVelocity();
+        this.kinetic.updateFromScrollVelocity(vel);
+        if (self.progress > this.prevRawProgress + 0.0002 || vel > 4) {
+          this.scrollDirection = 1;
+          this.lastForwardScrollTime = performance.now();
+        } else if (self.progress < this.prevRawProgress - 0.0002 || vel < -4) {
+          this.scrollDirection = -1;
+        }
+        this.prevRawProgress = self.progress;
         this.applyProgress(self.progress);
       },
     });
@@ -223,8 +269,48 @@ export class ScrollDirector {
     this.applyProgress(0);
   }
 
+  updateShot3Layout() {
+    const ov = this.els.shot3Overlay;
+    const ch = this.els.shot3Char;
+    if (!ov || !ch) return;
+
+    if (this.isPortrait) {
+      ov.style.width = '';
+      ov.style.height = '';
+      ov.style.bottom = '';
+      ov.style.left = '';
+      this.wheatRiv?.computeHorizon();
+      return;
+    }
+
+    const vw = document.documentElement.clientWidth || window.innerWidth || 1920;
+    const vh = window.innerHeight || 1050;
+    const widthPct = (Number(this.env.SHOT3_OVERLAY_WIDTH_PCT) || 116) / 100;
+    // Mantém proporção exata 2:1 do artboard 1774x887 em qualquer janela desktop (zero clipping)
+    const ovW = Math.round(Math.max(vw * widthPct, vh * 1.36));
+    const ovH = Math.round(ovW / 2);
+
+    const chRect = ch.getBoundingClientRect();
+    const charH = chRect.height > 40 ? chRect.height : (vh * (Number(this.env.SHOT3_CHAR_HEIGHT_DVH) || 74)) / 100;
+    const bottomDvh = Number(this.env.SHOT3_CHAR_BOTTOM_DVH) ?? -2;
+    const bottomOffsetPx = (bottomDvh / 100) * vh;
+    const visibleCharH = Math.max(120, charH + Math.min(0, bottomOffsetPx));
+
+    // Cobertura exata de 2/5 (0.40) da altura visível do personagem no desktop
+    const coverRatio = clamp(Number(this.env.SHOT3_OVERLAY_COVER_RATIO) || 0.4, 0.25, 0.7);
+    const targetWheatTopFromBottom = visibleCharH * coverRatio;
+    const wheatContentRatioFromBottom = 0.425; // Denso começa ~57.5% de cima = 42.5% de baixo
+    const overlayBottomPx = Math.round(targetWheatTopFromBottom - ovH * wheatContentRatioFromBottom);
+
+    ov.style.left = '50%';
+    ov.style.width = `${ovW}px`;
+    ov.style.height = `${ovH}px`;
+    ov.style.bottom = `${overlayBottomPx}px`;
+
+    this.wheatRiv?.computeHorizon();
+  }
+
   initWindLoops(gsap) {
-    // 1) Micro sementes no Shot-2 (travessia determinística por ciclo; wobble reage à velocidade)
     this.seedClusters = Array.from(document.querySelectorAll('#shot2-seeds-layer .seed-cluster'));
     this.seedClusters.forEach((cluster) => {
       cluster.querySelectorAll('.seed-sprite').forEach((sp, sIdx) => {
@@ -242,7 +328,6 @@ export class ScrollDirector {
       });
     });
 
-    // 2) Folhas no Ato III (travessia determinística por ciclo após tronco chegar ao fim; flutter reage à velocidade)
     this.leafGroups = Array.from(document.querySelectorAll('#act3-leaves .leaf-group'));
     this.leafGroups.forEach((group) => {
       group.querySelectorAll('.leaf-item').forEach((leaf, lIdx) => {
@@ -260,79 +345,86 @@ export class ScrollDirector {
       });
     });
 
-    this.applyShot2Seeds(0);
+    this.renderSeedPositions(0, true);
     this.setWheatActive(false);
-    this.applyAct3Leaves(0);
+    this.renderLeafPositions(0, true);
   }
 
-  applyShot2Seeds(phase) {
-    const cycles = this.getCycles();
+  isScrollEngaged(gateProgress) {
+    const recentForward = performance.now() - this.lastForwardScrollTime < 900;
+    return this.rawProgress >= gateProgress - 0.008 || (recentForward && this.scrollDirection > 0);
+  }
+
+  resetSeedCycle() {
+    this.seedCycle.completedCycles = 0;
+    this.seedCycle.cycleFrac = 0;
+    this.seedCycle.parkedOut = true;
+    this.renderSeedPositions(0, true);
+  }
+
+  resetLeafCycle() {
+    this.leafCycle.completedCycles = 0;
+    this.leafCycle.cycleFrac = 0;
+    this.leafCycle.parkedOut = true;
+    this.renderLeafPositions(0, true);
+  }
+
+  renderSeedPositions(cycleFrac, parkedOut) {
     const layer = this.els.shot2SeedsLayer;
     const w = layer ? Math.max(240, layer.clientWidth) : 560;
-    const p = clamp01(phase);
-    const inside = p > 0.002 && p < 0.998;
+    const visible = !parkedOut;
 
-    if (this.seedsActive !== inside) {
-      this.seedsActive = inside;
-      if (inside) {
+    if (this.seedsActive !== visible) {
+      this.seedsActive = visible;
+      if (visible) {
         this.seedWobbleTweens.forEach((t) => t.resume());
       } else {
         this.seedWobbleTweens.forEach((t) => t.pause());
       }
       if (layer) {
-        layer.style.opacity = inside ? '1' : '0';
+        layer.style.opacity = visible ? '1' : '0';
       }
     }
 
-    const cycleFloat = p * cycles;
-    const frac = cycleFloat - Math.floor(cycleFloat);
-
     for (let i = 0; i < this.seedClusters.length; i++) {
       const cluster = this.seedClusters[i];
-      if (!inside) {
-        const offX = p <= 0.002 ? -180 : w + 180;
-        cluster.style.transform = `translate3d(${offX}px, 0px, 0)`;
+      if (parkedOut) {
+        cluster.style.transform = `translate3d(${w + 180}px, 0px, 0)`;
         continue;
       }
 
       const spec = SEED_CYCLE_SPECS[i % SEED_CYCLE_SPECS.length];
-      const localT = clamp01((frac - spec.stagger) / spec.span);
-      const x = -160 + localT * (w + 320);
+      const localT = clamp01((cycleFrac - spec.stagger) / spec.span);
+      const x = -160 + localT * (w + 340);
       const y = -8 + Math.sin(localT * Math.PI * 2 + i * 1.3) * spec.ampY + localT * 20;
       cluster.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
     }
   }
 
-  applyAct3Leaves(phase) {
-    const cycles = this.getCycles();
+  renderLeafPositions(cycleFrac, parkedOut) {
     const vw = document.documentElement.clientWidth || window.innerWidth || 1440;
-    const p = clamp01(phase);
-    const inside = p > 0.002 && p < 0.998;
+    const visible = !parkedOut;
 
-    if (this.leavesActive !== inside) {
-      this.leavesActive = inside;
-      this.els.act3Leaves?.classList.toggle('is-live', inside);
-      if (inside) {
+    if (this.leavesActive !== visible) {
+      this.leavesActive = visible;
+      this.els.act3Leaves?.classList.toggle('is-live', visible);
+      if (visible) {
         this.leafFlutterTweens.forEach((t) => t.resume());
       } else {
         this.leafFlutterTweens.forEach((t) => t.pause());
       }
     }
 
-    const cycleFloat = p * cycles;
-    const frac = cycleFloat - Math.floor(cycleFloat);
-
     for (let i = 0; i < this.leafGroups.length; i++) {
       const group = this.leafGroups[i];
-      if (!inside) {
-        const offX = p <= 0.002 ? vw + 180 : -340;
-        group.style.transform = `translate3d(${offX}px, 0px, 0)`;
+      if (parkedOut) {
+        group.style.transform = 'translate3d(-340px, 0px, 0)';
         continue;
       }
 
       const spec = LEAF_CYCLE_SPECS[i % LEAF_CYCLE_SPECS.length];
-      const localT = clamp01((frac - spec.stagger) / spec.span);
-      const x = vw + 160 - localT * (vw + 480);
+      const localT = clamp01((cycleFrac - spec.stagger) / spec.span);
+      const x = vw + 160 - localT * (vw + 500);
       const y = -12 + Math.sin(localT * Math.PI * 2 + i * 1.7) * spec.ampY + localT * 28;
       group.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
     }
@@ -343,6 +435,7 @@ export class ScrollDirector {
     this.wheatActive = active;
 
     this.els.wheatBack?.classList.toggle('is-live', active);
+    this.els.wheatMid?.classList.toggle('is-live', active);
     this.els.wheatFront?.classList.toggle('is-live', active);
     this.wheatRiv?.setActive(active);
   }
@@ -368,21 +461,94 @@ export class ScrollDirector {
     }
   }
 
-  applyAct1State(p1, impactP, isTransitioning = false, seedCycleP = 0) {
+  nudgeScrollTo(targetProgress) {
+    const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const targetY = Math.round(maxY * clamp01(targetProgress));
+    if (window.scrollY < targetY) {
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+    }
+  }
+
+  tick(dt, timeScale = 1.0) {
+    const S = this.segments;
+    const cycles = this.getCycles();
+
+    // 1) Sementes do Shot-2: física autônoma contínua sem depender do scroll
+    if (this.seedCycle.active && !this.seedCycle.parkedOut) {
+      const dur2 = Math.max(1.2, Number(this.env.CYCLE_DURATION_SHOT2_SEC) || 3.4);
+      this.seedCycle.cycleFrac += (dt * timeScale) / dur2;
+      if (this.seedCycle.cycleFrac >= 1.0) {
+        const done = Math.floor(this.seedCycle.cycleFrac);
+        this.seedCycle.completedCycles += done;
+        this.seedCycle.cycleFrac -= done;
+
+        const readyGate = this.isScrollEngaged(S.cloudDive.start);
+        if (readyGate && this.seedCycle.completedCycles >= cycles) {
+          this.seedCycle.parkedOut = true;
+          this.seedCycle.cycleFrac = 0;
+          this.gates.shot2Released = true;
+          this.renderSeedPositions(0, true);
+          this.nudgeScrollTo(S.cloudDive.start + 0.008);
+          this.applyProgress(Math.max(this.rawProgress, S.cloudDive.start + 0.008));
+        }
+      }
+      if (!this.seedCycle.parkedOut) {
+        this.renderSeedPositions(this.seedCycle.cycleFrac, false);
+      }
+    }
+
+    // 2) Trigos overlay/shot-3(2).riv: física autônoma em 3 planos de profundidade
+    if (this.wheatRiv && this.wheatActive) {
+      const wantsS3 = !this.gates.shot3Released && this.isScrollEngaged(S.shot4.start);
+      this.wheatRiv.setWantsTransition(wantsS3, () => {
+        if (!this.gates.shot3Released) {
+          this.gates.shot3Released = true;
+          this.nudgeScrollTo(S.shot4.start + 0.008);
+          this.applyProgress(Math.max(this.rawProgress, S.shot4.start + 0.008));
+        }
+      });
+      this.wheatRiv.tick(dt, timeScale);
+    }
+
+    // 3) Folhas shot-5(3).png: física autônoma após tronco chegar ao fim (5/6)
+    if (this.leafCycle.active && !this.leafCycle.parkedOut) {
+      const dur5 = Math.max(1.2, Number(this.env.CYCLE_DURATION_SHOT5_SEC) || 4.2);
+      this.leafCycle.cycleFrac += (dt * timeScale) / dur5;
+      if (this.leafCycle.cycleFrac >= 1.0) {
+        const done = Math.floor(this.leafCycle.cycleFrac);
+        this.leafCycle.completedCycles += done;
+        this.leafCycle.cycleFrac -= done;
+
+        const readyGate = this.isScrollEngaged(S.heatShrink.start);
+        if (readyGate && this.leafCycle.completedCycles >= cycles) {
+          this.leafCycle.parkedOut = true;
+          this.leafCycle.cycleFrac = 0;
+          this.gates.shot5Released = true;
+          this.renderLeafPositions(0, true);
+          this.nudgeScrollTo(S.heatShrink.start + 0.008);
+          this.applyProgress(Math.max(this.rawProgress, S.heatShrink.start + 0.008));
+        }
+      }
+      if (!this.leafCycle.parkedOut) {
+        this.renderLeafPositions(this.leafCycle.cycleFrac, false);
+      }
+    }
+  }
+
+  applyAct1State(p1, impactP, isTransitioning = false) {
     const overscan = Number(this.env.BG_OVERSCAN_SCALE) || 1.22;
+    // Cenário verticalmente ancorado no Shot-1 para não descolar da criança estática
     this.bgScroll['scene-act1'] = {
       x: -2.2 + p1 * 4.4,
-      y: 1.0 - p1 * 2.0,
+      y: 0,
       scale: overscan,
     };
 
-    // Personagem shot-1.riv 100% estático na cena (apenas escala base do .env)
     const charScale = Number(this.env.SHOT1_CHAR_SCALE) || 1.0;
     if (this.els.shot1Char) {
       this.els.shot1Char.style.transform = `translate3d(-50%, 0, 0) scale(${charScale.toFixed(4)})`;
     }
 
-    // Única dandelion (shot-1.png) fora da tela no início, entra em zigue-zague só no scroll
     if (this.els.shot1DandelionWrap) {
       this.els.shot1DandelionWrap.style.opacity = isTransitioning ? '0' : '1';
     }
@@ -417,15 +583,26 @@ export class ScrollDirector {
       this.els.impactShot2.style.visibility = 'visible';
       this.els.impactShot2.style.opacity = op.toFixed(3);
       this.els.impactShot2.style.transform = `translate3d(-50%, -50%, 0) scale(${scale.toFixed(4)})`;
-      this.applyShot2Seeds(isTransitioning ? 1.0 : seedCycleP);
+
+      if (!isTransitioning && !this.gates.shot2Released) {
+        if (!this.seedCycle.active) {
+          this.seedCycle.active = true;
+          this.seedCycle.parkedOut = false;
+        }
+      } else {
+        this.seedCycle.active = false;
+        this.seedCycle.parkedOut = true;
+        this.renderSeedPositions(0, true);
+      }
     } else {
       this.els.impactShot2.style.opacity = '0';
       this.els.impactShot2.style.visibility = 'hidden';
-      this.applyShot2Seeds(0);
+      this.seedCycle.active = false;
+      this.renderSeedPositions(0, true);
     }
   }
 
-  applyAct2State(p2, impactP, wheatCyclePhase = 0) {
+  applyAct2State(p2, impactP, isTransitioning = false) {
     const overscan = Number(this.env.BG_OVERSCAN_SCALE) || 1.22;
     this.bgScroll['scene-act2'] = {
       x: 2.8 - p2 * 5.6,
@@ -439,9 +616,15 @@ export class ScrollDirector {
 
     const ovScale = Number(this.env.SHOT3_OVERLAY_SCALE) || 1.0;
     const ovX = 2.0 - p2 * 4.0;
-    this.els.shot3Overlay.style.transform = `translate3d(${ovX.toFixed(3)}%, 0, 0) scale(${ovScale.toFixed(4)})`;
+    if (this.isPortrait) {
+      this.els.shot3Overlay.style.transform = `translate3d(${ovX.toFixed(3)}%, 0, 0) scale(${ovScale.toFixed(4)})`;
+    } else {
+      this.els.shot3Overlay.style.transform = `translate3d(calc(-50% + ${ovX.toFixed(3)}%), 0, 0) scale(${ovScale.toFixed(4)})`;
+    }
 
-    this.wheatRiv?.setCycleProgress(wheatCyclePhase, this.getCycles());
+    if (isTransitioning) {
+      this.wheatRiv?.parkOutside();
+    }
 
     const focusRatio = powerOut(clamp01(impactP / 0.45), 2);
     const blur = quantizeBlur(15 * focusRatio);
@@ -464,8 +647,7 @@ export class ScrollDirector {
     }
   }
 
-  applyAct3State(trunkP, leavesP = 0) {
-    // Rack Focus Bilateral conclui junto da chegada do tronco (1/3 -> 5/6)
+  applyAct3State(trunkP, leavesScrollP = 0, isTransitioning = false) {
     const backdropBlur = quantizeBlur(20 * (1 - trunkP));
     const trunkBlur = quantizeBlur(14 * trunkP);
 
@@ -493,7 +675,7 @@ export class ScrollDirector {
     );
 
     const overscan = Number(this.env.BG_OVERSCAN_SCALE) || 1.22;
-    const totalPan = trunkP * 0.65 + leavesP * 0.35;
+    const totalPan = trunkP * 0.65 + leavesScrollP * 0.35;
     this.bgScroll['scene-act3'] = {
       x: -1.8 + totalPan * 3.6,
       y: 0,
@@ -508,8 +690,19 @@ export class ScrollDirector {
     const ovX = 1.5 - totalPan * 3.0;
     this.els.shot5Overlay.style.transform = `translate3d(${ovX.toFixed(3)}%, 0, 0) scale(${ovScale.toFixed(4)})`;
 
-    // Folhas só contabilizam 3 ciclos DEPOIS que o tronco chega ao final (trunkP = 1)
-    this.applyAct3Leaves(trunkP >= 0.999 ? leavesP : 0);
+    // Folhas só ativam seus ciclos autônomos APÓS o tronco chegar ao fim (5/6)
+    if (!isTransitioning && trunkP >= 0.999 && !this.gates.shot5Released) {
+      if (!this.leafCycle.active) {
+        this.leafCycle.active = true;
+        this.leafCycle.parkedOut = false;
+      }
+    } else {
+      this.leafCycle.active = false;
+      if (isTransitioning || trunkP < 0.999 || this.gates.shot5Released) {
+        this.leafCycle.parkedOut = true;
+        this.renderLeafPositions(0, true);
+      }
+    }
   }
 
   applyAct4State(p4) {
@@ -563,17 +756,52 @@ export class ScrollDirector {
     });
   }
 
-  applyProgress(p) {
+  resolveEffectiveProgress(rawP) {
+    const S = this.segments;
+    // Se usuário voltar o scroll para antes do início de cada ato, reseta o gate e ciclos
+    if (rawP < S.shot2.start - 0.01) {
+      if (this.gates.shot2Released || this.seedCycle.completedCycles > 0) {
+        this.gates.shot2Released = false;
+        this.resetSeedCycle();
+      }
+    }
+    if (rawP < S.shot3.start - 0.01) {
+      if (this.gates.shot3Released || (this.wheatRiv && this.wheatRiv.completedCycles > 0)) {
+        this.gates.shot3Released = false;
+        this.wheatRiv?.resetCycles();
+      }
+    }
+    if (rawP < S.shot5Trunk.start - 0.01) {
+      if (this.gates.shot5Released || this.leafCycle.completedCycles > 0) {
+        this.gates.shot5Released = false;
+        this.resetLeafCycle();
+      }
+    }
+
+    let p = rawP;
+    if (!this.gates.shot2Released && p > S.cloudDive.start - 0.0005) {
+      p = S.cloudDive.start - 0.0005;
+    } else if (!this.gates.shot3Released && p > S.shot4.start - 0.0005) {
+      p = S.shot4.start - 0.0005;
+    } else if (!this.gates.shot5Released && p > S.heatShrink.start - 0.0005) {
+      p = S.heatShrink.start - 0.0005;
+    }
+
+    return p;
+  }
+
+  applyProgress(rawP) {
+    this.rawProgress = clamp01(rawP);
+    const p = this.resolveEffectiveProgress(this.rawProgress);
     this.progress = p;
     this.mouseFrozen = false;
     const S = this.segments;
-    const cycles = this.getCycles();
 
-    const wheatLive = p >= S.shot3.start && p < S.flameWipe.start;
+    const wheatLive = p >= S.shot3.start && p < S.shot4.start && !this.gates.shot3Released;
     this.setWheatActive(wheatLive);
 
     if (p < S.cloudDive.start) {
-      // Ato I: Shot-1 (estático) + Impact Shot-2 (3 ciclos de micro sementes)
+      // Ato I: Shot-1 (estático + ancorado) + Impact Shot-2 (ciclos autônomos de sementes)
       this.webgl.hide();
       this.setActiveScene('scene-act1');
       this.setEmberPlaying(false);
@@ -582,16 +810,16 @@ export class ScrollDirector {
       const p1 = clamp01((p - S.shot1.start) / S.shot1.len);
       const shot2P = clamp01((p - S.shot2.start) / S.shot2.len);
       this.mouseFrozen = shot2P > 0.04;
-      this.applyAct1State(p1, shot2P, false, shot2P);
+      this.applyAct1State(p1, shot2P, false);
     } else if (p < S.cloudDive.end) {
-      // Transição WebGL CloudDive (último frame Ato I sem sementes -> primeiro frame Ato II sem trigo solto)
-      this.setActiveScene('scene-act1', ['scene-act2']);
+      // Transição WebGL CloudDive: origem congelada do Ato I + destino AO VIVO do Ato II (sem trigos soltos)
+      this.setActiveScene('scene-act2');
       this.setEmberPlaying(false);
       this.applyPortfolioState(0);
       this.mouseFrozen = true;
 
-      this.applyAct1State(1, 1, true, 1.0);
-      this.applyAct2State(0, 0, 0);
+      this.applyAct1State(1, 1, true);
+      this.applyAct2State(0, 0, true);
 
       const t = (p - S.cloudDive.start) / S.cloudDive.len;
       this.webgl.renderGlTransition(
@@ -606,25 +834,24 @@ export class ScrollDirector {
         }
       );
     } else if (p < S.flameWipe.start) {
-      // Ato II: Shot-3 (3 ciclos de shot-3(2).riv abaixo dos 3/5) + Impact Shot-4
+      // Ato II: Shot-3 (3 planos autônomos de shot-3(2).riv) + Impact Shot-4
       this.webgl.hide();
       this.setActiveScene('scene-act2');
       this.applyPortfolioState(0);
 
-      const p3 = clamp01((p - S.shot3.start) / S.shot3.len);
       const impactP = clamp01((p - S.shot4.start) / S.shot4.len);
       const p2 = clamp01((p - S.shot3.start) / (S.shot3.len + S.shot4.len));
       this.mouseFrozen = impactP > 0.04;
-      this.applyAct2State(p2, impactP, p3 * cycles);
+      this.applyAct2State(p2, impactP, p >= S.shot4.start);
     } else if (p < S.flameWipe.end) {
-      // Transição WebGL FlameWipe (último frame Ato II sem trigo solto -> primeiro frame Ato III sem folhas)
-      this.setActiveScene('scene-act2', ['scene-act3']);
+      // Transição WebGL FlameWipe: origem congelada do Ato II + destino AO VIVO do Ato III (sem folhas)
+      this.setActiveScene('scene-act3');
       this.setEmberPlaying(true);
       this.applyPortfolioState(0);
       this.mouseFrozen = true;
 
-      this.applyAct2State(1, 1, cycles);
-      this.applyAct3State(0, 0);
+      this.applyAct2State(1, 1, true);
+      this.applyAct3State(0, 0, true);
 
       const t = (p - S.flameWipe.start) / S.flameWipe.len;
       this.webgl.renderGlTransition(
@@ -642,7 +869,7 @@ export class ScrollDirector {
         }
       );
     } else if (p < S.heatShrink.start) {
-      // Ato III: primeiro tronco vai 1/3 -> 5/6 (sem contar ciclos de folhas), depois 3 ciclos de folhas
+      // Ato III: tronco 1/3 -> 5/6 e depois ciclos autônomos de folhas
       this.webgl.hide();
       this.setActiveScene('scene-act3');
       this.setEmberPlaying(false);
@@ -650,15 +877,15 @@ export class ScrollDirector {
 
       const trunkP = clamp01((p - S.shot5Trunk.start) / S.shot5Trunk.len);
       const leavesP = clamp01((p - S.shot5Leaves.start) / S.shot5Leaves.len);
-      this.applyAct3State(trunkP, leavesP);
+      this.applyAct3State(trunkP, leavesP, false);
     } else if (p < S.heatShrink.end) {
-      // Transição WebGL HeatShrink (último frame Ato III sem folhas -> primeiro frame Shot-6)
-      this.setActiveScene('scene-act3', ['scene-act4']);
+      // Transição WebGL HeatShrink: origem congelada do Ato III + destino AO VIVO do Shot-6
+      this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
       this.applyPortfolioState(0);
       this.mouseFrozen = true;
 
-      this.applyAct3State(1, 1);
+      this.applyAct3State(1, 1, true);
       this.applyAct4State(0);
 
       const t = (p - S.heatShrink.start) / S.heatShrink.len;
@@ -717,7 +944,8 @@ export class ScrollDirector {
 
       const base = this.bgScroll[activeId] || { x: 0, y: 0, scale: 1.22 };
       const tx = clamp(base.x + -mx * 2.4 * item.depth, -5.2, 5.2);
-      const ty = clamp(base.y + -my * 2.0 * item.depth, -4.4, 4.4);
+      const yFactor = activeId === 'scene-act1' ? 0.55 : 2.0;
+      const ty = clamp(base.y + -my * yFactor * item.depth, -4.4, 4.4);
       const sx = base.scale + Math.abs(mx) * 0.018;
       const sy = base.scale + Math.abs(my) * 0.018;
 

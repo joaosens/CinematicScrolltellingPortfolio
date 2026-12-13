@@ -1,14 +1,14 @@
 import { loadEnvConfig, applyEnvToCssVariables } from './envConfig.js';
 import { KineticEngine } from './kineticEngine.js';
-import { RiveController } from './riveController.js?v=2';
+import { RiveController } from './riveController.js';
 import { GroundDust } from './particles/groundDust.js';
 import { WheatRivLayer } from './particles/wheatRivLayer.js';
 import { WebGLTransitions } from './webglTransitions.js';
 import { ScrollDirector } from './scrollDirector.js';
 
 /**
- * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive a 14x sob a cortina
- * e conduz o loop principal otimizado para Chromium e Firefox/Zen.
+ * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
+ * e conduz o loop principal otimizado com ciclos autônomos e destino ao vivo nas transições.
  */
 async function bootstrap() {
   const env = await loadEnvConfig();
@@ -22,13 +22,15 @@ async function bootstrap() {
 
   const stalkSourceCanvas = document.querySelector('#shot3-stalk-source canvas');
   const wheatBackCanvas = document.getElementById('canvas-wheat-back');
+  const wheatMidCanvas = document.getElementById('canvas-wheat-mid');
   const wheatFrontCanvas = document.getElementById('canvas-wheat-front');
   const shot3OverlayEl = document.querySelector('.shot3-overlay-rive');
   const wheatRivLayer =
-    stalkSourceCanvas && (wheatBackCanvas || wheatFrontCanvas)
+    stalkSourceCanvas && (wheatBackCanvas || wheatMidCanvas || wheatFrontCanvas)
       ? new WheatRivLayer({
           sourceCanvas: stalkSourceCanvas,
           backCanvas: wheatBackCanvas,
+          midCanvas: wheatMidCanvas,
           frontCanvas: wheatFrontCanvas,
           overlayEl: shot3OverlayEl,
           env,
@@ -60,12 +62,11 @@ async function bootstrap() {
 
   const curtain = document.getElementById('cinema-curtain');
 
-  // Pré-rola todos os .riv a 14x sob a cortina para remover qualquer watermark "R I V E",
-  // e em seguida pausa cenas inativas para economizar ~75% CPU no Firefox/Zen.
+  // Pré-rola todos os .riv sob a cortina para remover a watermark "R I V E" antes de exibir
   riveController.init().then(() => {
     webglTransitions.invalidateCache();
-    wheatRivLayer?.computeHorizon();
-    scrollDirector.applyProgress(scrollDirector.progress);
+    scrollDirector.updateShot3Layout();
+    scrollDirector.applyProgress(scrollDirector.rawProgress);
     if (curtain) {
       curtain.classList.add('is-hidden');
     }
@@ -80,8 +81,12 @@ async function bootstrap() {
     const timeScale = kineticEngine.tick(dt);
     riveController.tick(dt, timeScale);
     groundDust?.tick(dt, timeScale);
-    wheatRivLayer?.tick(dt, timeScale);
+    scrollDirector.tick(dt, timeScale);
     scrollDirector.updateMouseParallax(kineticEngine.mouseX, kineticEngine.mouseY);
+
+    if (webglTransitions.isTransitionActive()) {
+      webglTransitions.redrawLiveDestination();
+    }
 
     requestAnimationFrame(frame);
   }
@@ -91,6 +96,7 @@ async function bootstrap() {
   window.addEventListener('load', () => {
     webglTransitions.resize();
     wheatRivLayer?.resize();
+    scrollDirector.updateShot3Layout();
     if (window.ScrollTrigger) {
       window.ScrollTrigger.refresh();
     }
