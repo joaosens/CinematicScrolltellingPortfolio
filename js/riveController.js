@@ -6,7 +6,7 @@
  *   eliminando 100% a watermark inicial "R I V E".
  */
 
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-4';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-5';
 
 const SHOT5_BREATH_PERIOD_SEC = 240 / 60; // LinearAnimation WindAndHeavyBreath: 240 frames @ 60fps
 

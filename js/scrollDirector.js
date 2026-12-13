@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-4';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-5';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,
@@ -50,6 +50,7 @@ export class ScrollDirector {
     wheatRivLayer,
     webglTransitions,
     audioEngine,
+    stage2Experience,
   }) {
     this.env = env;
     this.kinetic = kineticEngine;
@@ -58,6 +59,7 @@ export class ScrollDirector {
     this.wheatRiv = wheatRivLayer;
     this.webgl = webglTransitions;
     this.audio = audioEngine || null;
+    this.stage2 = stage2Experience || null;
 
     this.scenes = {
       act1: document.getElementById('scene-act1'),
@@ -96,9 +98,6 @@ export class ScrollDirector {
       shot6Char: document.querySelector('.shot6-character'),
       shot6Balloon: document.getElementById('shot6-balloon'),
       shot6BalloonText: document.querySelector('#shot6-balloon .shot6-balloon__text'),
-      portfolio: document.getElementById('portfolio-section'),
-      portfolioHeader: document.querySelector('.portfolio-header'),
-      portfolioCards: Array.from(document.querySelectorAll('.portfolio-card')),
     };
 
     const wordList = Array.from(document.querySelectorAll('#shot6-balloon .shot6-balloon__word'));
@@ -185,6 +184,7 @@ export class ScrollDirector {
   computeSegments() {
     const cycles = this.getCycles();
     const shot6Weight = clamp(Number(this.env.SHOT6_SCROLL_WEIGHT) || 0.18, 0.03, 0.6);
+    const stage2Weight = clamp(Number(this.env.STAGE2_SCROLL_WEIGHT) || 0.76, 0.2, 2.0);
     const weights = [
       ['shot1', 0.07],
       ['shot2', 0.04 * cycles],
@@ -197,7 +197,7 @@ export class ScrollDirector {
       ['heatShrink', 0.07],
       ['shot6', shot6Weight],
       ['ink', 0.08],
-      ['portfolio', 0.07],
+      ['portfolio', stage2Weight],
     ];
 
     const total = weights.reduce((acc, [, w]) => acc + w, 0);
@@ -754,40 +754,13 @@ export class ScrollDirector {
   }
 
   applyPortfolioState(pPort) {
+    if (!this.stage2) return;
     if (pPort <= 0.001) {
-      this.els.portfolio.style.opacity = '0';
-      this.els.portfolio.style.visibility = 'hidden';
-      this.els.portfolio.classList.remove('is-visible');
+      this.stage2.setVisible(false);
       return;
     }
-
-    this.els.portfolio.style.visibility = 'visible';
-    this.els.portfolio.style.opacity = '1';
-    this.els.portfolio.classList.add('is-visible');
-
-    if (this.els.portfolioHeader) {
-      const hEased = powerOut(clamp01(pPort / 0.45), 3);
-      const hy = (1 - hEased) * 40;
-      const hBlur = quantizeBlur((1 - hEased) * 10);
-      this.els.portfolioHeader.style.opacity = hEased.toFixed(3);
-      this.els.portfolioHeader.style.transform = `translate3d(0, ${hy.toFixed(2)}px, 0)`;
-      this.setFilterCached(
-        'portHeader',
-        this.els.portfolioHeader,
-        hBlur > 0 ? `blur(${hBlur}px)` : 'none'
-      );
-    }
-
-    this.els.portfolioCards.forEach((card, idx) => {
-      const start = 0.08 + idx * 0.11;
-      const local = clamp01((pPort - start) / 0.52);
-      const eased = powerOut(local, 3);
-      const y = (1 - eased) * 70;
-      const blur = quantizeBlur((1 - eased) * 14);
-      card.style.opacity = eased.toFixed(3);
-      card.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
-      this.setFilterCached(`portCard${idx}`, card, blur > 0 ? `blur(${blur}px)` : 'none');
-    });
+    this.stage2.setVisible(true);
+    this.stage2.updateProgress(pPort);
   }
 
   setPreloading(active) {
@@ -995,14 +968,15 @@ export class ScrollDirector {
       this.webgl.renderInkBleed(this.scenes.act4, tInk);
       this.audio?.updateTimelineState({ region: 'ink', inkProgress: tInk });
     } else {
-      // Portfólio emergente em #0A0B0E
+      // Etapa 2 dimensional em Three.js + retorno sonoro progressivo ao longo do Frame 1
       this.webgl.hide();
       this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
 
       const pPort = clamp01((p - S.portfolio.start) / S.portfolio.len);
       this.applyPortfolioState(pPort);
-      this.audio?.updateTimelineState({ region: 'stage2', stage2Progress: pPort });
+      const audioRecovery = clamp01(pPort / 0.14);
+      this.audio?.updateTimelineState({ region: 'stage2', stage2Progress: audioRecovery });
     }
 
     this.updateMouseParallax(this.kinetic.mouseX, this.kinetic.mouseY);

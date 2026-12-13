@@ -14,7 +14,16 @@
   />
 
   <link rel="stylesheet" href="css/reset.css" />
-  <link rel="stylesheet" href="css/cinema.css?v=20261213-4" />
+  <link rel="stylesheet" href="css/cinema.css?v=20261213-5" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body class="is-preloading">
   <!-- Preloader Cinematográfico (Sens Labs SVG inline + Carregamento real + ENTER / enter muted) -->
@@ -379,62 +388,155 @@
   <!-- Único <canvas> WebGL para CloudDive (I->II), FlameWipe (II->III), HeatShrink (III->IV) e Ink Bleed (IV->Portfólio) -->
   <canvas id="webgl-transition" aria-hidden="true"></canvas>
 
-  <!-- Portfólio emergente após o Ink Bleed engolir o Shot-6 para #0A0B0E -->
-  <section class="portfolio-section" id="portfolio-section" aria-label="Portfólio do Desenvolvedor">
-    <div class="portfolio-shell">
-      <header class="portfolio-header">
-        <h1 class="portfolio-header__title">Engenharia Criativa &amp; Sistemas Interativos</h1>
-        <span class="portfolio-header__sub">Trabalhos Selecionados</span>
-      </header>
+  <!-- ==================================================================
+       ETAPA 2: JORNADA DIMENSIONAL 3D (Three.js + Corrente + Adaga + Blood Ink)
+       ================================================================== -->
+  <section class="stage2-section" id="stage2-section" aria-label="Etapa 2 — Projetos Interativos">
+    <canvas id="stage2-webgl" class="stage2-webgl" aria-hidden="true"></canvas>
 
-      <div class="portfolio-grid">
-        <article class="portfolio-card">
-          <span class="portfolio-card__tag">WebGL • Shaders • Scrolltelling</span>
-          <h2 class="portfolio-card__title">Motor Narrativo Cinemascope</h2>
-          <p class="portfolio-card__desc">
-            Pipeline híbrido com composição offscreen 2D, transições GLSL customizadas, Rive WASM e controle cinético de tempo guiado por scroll.
-          </p>
-          <div class="portfolio-card__footer">
-            <span>Vanilla JS / GLSL</span>
-            <span>Ver Estudo &rarr;</span>
-          </div>
-        </article>
+    <!-- Zona interativa de arraste sobre a adaga 3D nas estações travadas -->
+    <div
+      id="stage2-dagger-hitbox"
+      class="stage2-dagger-hitbox"
+      role="region"
+      aria-label="Inspecionar Adaga 3D — arraste para rotacionar"
+    >
+      <span class="stage2-dagger-hint">DRAG TO ROTATE</span>
+    </div>
 
-        <article class="portfolio-card">
-          <span class="portfolio-card__tag">Canvas 2D • Física em Tempo Real</span>
-          <h2 class="portfolio-card__title">Simulador Óptico de Partículas</h2>
-          <p class="portfolio-card__desc">
-            Emissores de brasas e poeira atmosférica com blending aditivo, rastro direcional de movimento e desaceleração por inércia orgânica.
-          </p>
-          <div class="portfolio-card__footer">
-            <span>HTML5 Canvas / Lerp</span>
-            <span>Ver Estudo &rarr;</span>
-          </div>
-        </article>
+    <!-- Frame 1: Abertura Dimensional & Retorno Sonoro Pós-Ink -->
+    <div class="stage2-frame stage2-frame--f1" id="stage2-f1">
+      <div class="stage2-f1-center">
+        <span class="stage2-eyebrow">ETAPA II // A FORJA</span>
+        <p class="stage2-lead">O vazio se materializa em aço, sangue viscoso e sistemas sob medida.</p>
+      </div>
+    </div>
 
-        <article class="portfolio-card">
-          <span class="portfolio-card__tag">Rive RML • Rigging Procedural</span>
-          <h2 class="portfolio-card__title">Animação Vetorial &amp; Deformação</h2>
-          <p class="portfolio-card__desc">
-            Malhas alpha-traced e esqueletos de pêndulo com state machines desacopladas para resposta dinâmica à velocidade de navegação.
-          </p>
-          <div class="portfolio-card__footer">
-            <span>Rive Advanced / WASM</span>
-            <span>Ver Estudo &rarr;</span>
+    <!-- Frame 2: Estação Projeto 1 (Travada) — Adaga à Esquerda | Vitrine + Conteúdo à Direita -->
+    <article class="stage2-frame stage2-frame--f2 stage2-station stage2-station--right" id="stage2-f2" aria-label="Projeto 01 — Motor Cinemascope">
+      <div class="stage2-station__col stage2-station__panel">
+        <div class="rotary-showcase" data-rotary="1">
+          <div class="rotary-showcase__ring"></div>
+          <div class="rotary-showcase__ring rotary-showcase__ring--inner"></div>
+          <div class="rotary-showcase__disc">
+            <img src="assets/images/background/shot-3.png" alt="Preview Motor Cinemascope" />
+            <span class="rotary-showcase__index">01</span>
           </div>
-        </article>
+          <span class="rotary-showcase__orbit">WEBGL • GLSL • RIVE WASM</span>
+        </div>
 
-        <article class="portfolio-card">
-          <span class="portfolio-card__tag">Arquitetura Front-End • Zero Framework</span>
-          <h2 class="portfolio-card__title">Interfaces de Alta Performance</h2>
-          <p class="portfolio-card__desc">
-            Engenharia enxuta focada em 60fps constantes, composição GPU com translate3d e direção de arte cinematográfica sem dependências pesadas.
-          </p>
-          <div class="portfolio-card__footer">
-            <span>GSAP / CSS3</span>
-            <span>Contato &rarr;</span>
+        <div class="stage2-editorial">
+          <span class="stage2-tag">01 / SCROLLTELLING &amp; SHADERS</span>
+          <div class="stage2-title-wrap">
+            <span class="blood-ink-anchor" data-ink-frame="2" data-ink-mask="0" data-ink-rot="-0.18" data-ink-scale="1.25"></span>
+            <span class="blood-ink-anchor" data-ink-frame="2" data-ink-mask="2" data-ink-rot="0.42" data-ink-scale="1.05" style="left: 42%; top: -18%;"></span>
+            <h2 class="stage2-title">Motor Cinemascope Full-Bleed</h2>
           </div>
-        </article>
+          <p class="stage2-desc">
+            Pipeline híbrido em Vanilla JS com compositor WebGL offscreen, Rive WASM sem dependências pesadas e controle cinético de tempo em 60fps.
+          </p>
+          <div class="stage2-meta">
+            <span>VANILLA JS / THREE.JS / GSAP</span>
+            <span class="stage2-meta__action">INSPECIONAR &rarr;</span>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Frame 3: Estação Projeto 2 (Travada, Alternada) — Vitrine + Conteúdo à Esquerda | Adaga à Direita -->
+    <article class="stage2-frame stage2-frame--f3 stage2-station stage2-station--left" id="stage2-f3" aria-label="Projeto 02 — Áudio Espacial e Óptica">
+      <div class="stage2-station__col stage2-station__panel">
+        <div class="rotary-showcase" data-rotary="2">
+          <div class="rotary-showcase__ring"></div>
+          <div class="rotary-showcase__ring rotary-showcase__ring--inner"></div>
+          <div class="rotary-showcase__disc">
+            <img src="assets/images/background/shot-5.png" alt="Preview Áudio &amp; Óptica" />
+            <span class="rotary-showcase__index">02</span>
+          </div>
+          <span class="rotary-showcase__orbit">WEB AUDIO • BIQUAD • DUCKING</span>
+        </div>
+
+        <div class="stage2-editorial">
+          <span class="stage2-tag">02 / AUDIO ENGINE &amp; PARTÍCULAS</span>
+          <div class="stage2-title-wrap">
+            <span class="blood-ink-anchor" data-ink-frame="3" data-ink-mask="1" data-ink-rot="0.14" data-ink-scale="1.3"></span>
+            <span class="blood-ink-anchor" data-ink-frame="3" data-ink-mask="3" data-ink-rot="-0.35" data-ink-scale="1.0" style="left: 36%; top: -12%;"></span>
+            <h2 class="stage2-title">Mixagem Dinâmica &amp; Óptica</h2>
+          </div>
+          <p class="stage2-desc">
+            Grafo Web Audio multicamadas guiado por velocidade de scroll, filtros Low-Pass em transições e emissores Canvas 2D com atenuação real.
+          </p>
+          <div class="stage2-meta">
+            <span>WEB AUDIO API / CANVAS 2D</span>
+            <span class="stage2-meta__action">EXPLORAR &rarr;</span>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Frame 4: Estação Projeto 3 — Módulo Circular à Esquerda, Corrente Abraçando à Direita -->
+    <article class="stage2-frame stage2-frame--f4 stage2-station stage2-station--left" id="stage2-f4" aria-label="Projeto 03 — Rigging Vetorial Rive">
+      <div class="stage2-station__col stage2-station__panel">
+        <div class="rotary-showcase rotary-showcase--compact" data-rotary="3">
+          <div class="rotary-showcase__ring"></div>
+          <div class="rotary-showcase__disc">
+            <img src="assets/images/background/shot-1.png" alt="Preview Rigging Vetorial" />
+            <span class="rotary-showcase__index">03</span>
+          </div>
+        </div>
+
+        <div class="stage2-editorial">
+          <span class="stage2-tag">03 / RIGGING PROCEDURAL &amp; RML</span>
+          <div class="stage2-title-wrap">
+            <span class="blood-ink-anchor" data-ink-frame="4" data-ink-mask="4" data-ink-rot="0.26" data-ink-scale="1.2"></span>
+            <span class="blood-ink-anchor" data-ink-frame="4" data-ink-mask="0" data-ink-rot="-0.48" data-ink-scale="0.95" style="left: 48%; top: 4%;"></span>
+            <h2 class="stage2-title">Deformação Vetorial Orgânica</h2>
+          </div>
+          <p class="stage2-desc">
+            Malhas Rive compiladas via RML com esqueletos pendulares desacoplados e sincronia cirúrgica quadro a quadro sem perda de performance.
+          </p>
+          <div class="stage2-meta">
+            <span>RIVE CLI / RML / STATE MACHINES</span>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Frame 5: Encerramento — Dois Módulos em Oposição Diagonal Atravessados pela Corrente -->
+    <div class="stage2-frame stage2-frame--f5" id="stage2-f5" aria-label="Encerramento e Contato">
+      <div class="stage2-f5-node stage2-f5-node--tl">
+        <div class="rotary-showcase rotary-showcase--mini" data-rotary="4">
+          <div class="rotary-showcase__ring"></div>
+          <div class="rotary-showcase__disc">
+            <span class="rotary-showcase__index">04</span>
+          </div>
+        </div>
+        <div class="stage2-editorial stage2-editorial--compact">
+          <span class="stage2-tag">04 / ARQUITETURA ENXUTA</span>
+          <div class="stage2-title-wrap">
+            <span class="blood-ink-anchor" data-ink-frame="5" data-ink-mask="1" data-ink-rot="-0.22" data-ink-scale="1.15"></span>
+            <h2 class="stage2-title stage2-title--sm">Zero-Framework Craft</h2>
+          </div>
+          <p class="stage2-desc">Engenharia direta ao metal para desktop e Firefox/Zen em 60fps constantes.</p>
+        </div>
+      </div>
+
+      <div class="stage2-f5-node stage2-f5-node--br">
+        <div class="rotary-showcase rotary-showcase--mini" data-rotary="5">
+          <div class="rotary-showcase__ring"></div>
+          <div class="rotary-showcase__disc">
+            <span class="rotary-showcase__index">S</span>
+          </div>
+        </div>
+        <div class="stage2-editorial stage2-editorial--compact">
+          <span class="stage2-tag">CONTATO // SENS LABS</span>
+          <div class="stage2-title-wrap">
+            <span class="blood-ink-anchor" data-ink-frame="5" data-ink-mask="2" data-ink-rot="0.18" data-ink-scale="1.2"></span>
+            <span class="blood-ink-anchor" data-ink-frame="5" data-ink-mask="4" data-ink-rot="-0.3" data-ink-scale="0.9" style="left: 44%; top: -15%;"></span>
+            <h2 class="stage2-title stage2-title--sm">Vamos Construir Algo Único</h2>
+          </div>
+          <p class="stage2-desc">Sistemas interativos, WebGL, direção de arte técnica e produtos digitais.</p>
+        </div>
       </div>
     </div>
   </section>
@@ -445,6 +547,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js"></script>
 
   <!-- Aplicação ES Modules -->
-  <script type="module" src="js/main.js?v=20261213-4"></script>
+  <script type="module" src="js/main.js?v=20261213-5"></script>
 </body>
 </html>
