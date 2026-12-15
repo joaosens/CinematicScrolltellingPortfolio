@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-15';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-16';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,

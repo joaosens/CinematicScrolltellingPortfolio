@@ -1,15 +1,15 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-15';
-import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-15';
-import { PROJECTS } from './config/projects.js?v=20261213-15';
-import { KineticEngine } from './engine/kineticEngine.js?v=20261213-15';
-import { RiveController } from './engine/riveController.js?v=20261213-15';
-import { GroundDust } from './particles/groundDust.js?v=20261213-15';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-15';
-import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-15';
-import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-15';
-import { getAudioEngine } from './engine/audioEngine.js?v=20261213-15';
-import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-15';
-import { DrawersController } from './ui/drawers.js?v=20261213-15';
+import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-16';
+import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-16';
+import { PROJECTS } from './config/projects.js?v=20261213-16';
+import { KineticEngine } from './engine/kineticEngine.js?v=20261213-16';
+import { RiveController } from './engine/riveController.js?v=20261213-16';
+import { GroundDust } from './particles/groundDust.js?v=20261213-16';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-16';
+import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-16';
+import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-16';
+import { getAudioEngine } from './engine/audioEngine.js?v=20261213-16';
+import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-16';
+import { DrawersController } from './ui/drawers.js?v=20261213-16';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -75,7 +75,7 @@ async function bootstrap() {
   const ensureStage2Loaded = () => {
     if (stage2Experience) return Promise.resolve(stage2Experience);
     if (stage2Promise) return stage2Promise;
-    stage2Promise = import('./scenes/stage2Experience.js?v=20261213-15')
+    stage2Promise = import('./scenes/stage2Experience.js?v=20261213-16')
       .then(async ({ Stage2Experience }) => {
         const inst = new Stage2Experience({ env, audioEngine });
         await inst.init();
@@ -123,6 +123,7 @@ async function bootstrap() {
       webglTransitions.invalidateCache();
       scrollDirector.updateShot3Layout();
       riveController.setPreloaderIdle(true);
+      riveController.loadRemainingStages?.();
     },
     onEnterStart: () => {
       riveController.setPreloaderIdle(false);

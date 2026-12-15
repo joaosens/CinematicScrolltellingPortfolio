@@ -6,7 +6,7 @@
  *   eliminando 100% a watermark inicial "R I V E".
  */
 
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-15';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-16';
 
 const SHOT5_BREATH_PERIOD_SEC = 240 / 60; // LinearAnimation WindAndHeavyBreath: 240 frames @ 60fps
 
@@ -131,16 +131,17 @@ export class RiveController {
 
     this.ensureResizeObserver();
     this._remainingPromise = (async () => {
-      const addedEntries = [];
-      for (let i = 0; i < remaining.length; i++) {
-        const stage = remaining[i];
-        const entry = await this.mountStage(stage, RiveLib);
-        if (entry) {
-          addedEntries.push(entry);
-          this.monitoredSources.push(stage.dataset.riveSrc);
-        }
-        await new Promise((r) => requestAnimationFrame(r));
-      }
+      const addedEntries = (
+        await Promise.all(
+          remaining.map(async (stage) => {
+            const entry = await this.mountStage(stage, RiveLib);
+            if (entry) {
+              this.monitoredSources.push(stage.dataset.riveSrc);
+            }
+            return entry;
+          })
+        )
+      ).filter(Boolean);
 
       if (addedEntries.length) {
         await new Promise((resolve) => {
@@ -149,7 +150,7 @@ export class RiveController {
             const allDone = addedEntries.every(
               (e) => !e.loaded || (e.warmedUp && e.virtualTime >= 3.6 && e.realPlayMs >= 2600)
             );
-            if (allDone || performance.now() - start >= 2400) {
+            if (allDone || performance.now() - start >= 6500) {
               resolve();
               return;
             }
