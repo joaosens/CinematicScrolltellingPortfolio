@@ -6,7 +6,7 @@
  *   eliminando 100% a watermark inicial "R I V E".
  */
 
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-12';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-13';
 
 const SHOT5_BREATH_PERIOD_SEC = 240 / 60; // LinearAnimation WindAndHeavyBreath: 240 frames @ 60fps
 
@@ -26,6 +26,12 @@ export class RiveController {
     this.shot5BreathCallback = null;
     this._mountedStages = new WeakSet();
     this._remainingPromise = null;
+    this.idleBehindPreloader = false;
+  }
+
+  setPreloaderIdle(idle) {
+    this.idleBehindPreloader = Boolean(idle);
+    this.syncPlaybackStates();
   }
 
   setShot5BreathCallback(fn) {
@@ -191,26 +197,15 @@ export class RiveController {
   }
 
   async warmupAllScenes() {
-    // Ciclo rápido sob a cortina #cinema-curtain (z-index: 900) para garantir que cada cena
-    // avance >= 3.3s reais de rAF e limpe 100% a watermark R I V E antes da primeira exibição.
-    const panels = [
-      document.getElementById('impact-shot2'),
-      document.getElementById('impact-shot4'),
-    ].filter(Boolean);
-
-    panels.forEach((p) => {
-      p.style.visibility = 'visible';
-      p.style.opacity = '1';
-    });
-
+    // Pré-aquece apenas cenas com estágios carregados (zero toggle de Impact Panels)
     const sceneEls = Array.from(document.querySelectorAll('.scene'));
     const order = ['scene-act4', 'scene-act3', 'scene-act2', 'scene-act1'];
 
     for (let i = 0; i < order.length; i++) {
       const sceneId = order[i];
-      sceneEls.forEach((el) => el.classList.toggle('is-active', el.id === sceneId));
       const sceneEntries = this.entries.filter((e) => e.loaded && e.sceneId === sceneId);
       if (!sceneEntries.length) continue;
+      sceneEls.forEach((el) => el.classList.toggle('is-active', el.id === sceneId));
 
       await new Promise((resolve) => {
         const start = performance.now();
@@ -226,10 +221,6 @@ export class RiveController {
       });
     }
 
-    panels.forEach((p) => {
-      p.style.opacity = '0';
-      p.style.visibility = 'hidden';
-    });
     sceneEls.forEach((el) => el.classList.toggle('is-active', el.id === 'scene-act1'));
   }
 
@@ -331,8 +322,7 @@ export class RiveController {
                   entry.virtualTime >= 3.6 &&
                   entry.realPlayMs >= 700 &&
                   !entry.isPaused &&
-                  entry.sceneId &&
-                  !this.activeSceneIds.has(entry.sceneId)
+                  (this.idleBehindPreloader || (entry.sceneId && !this.activeSceneIds.has(entry.sceneId)))
                 ) {
                   riveInstance.pause();
                   entry.isPaused = true;
@@ -376,7 +366,9 @@ export class RiveController {
       if (!entry.loaded || !entry.instance) continue;
 
       const readyToPause = entry.virtualTime >= 3.6 && entry.realPlayMs >= 700;
-      const shouldPlay = !entry.sceneId || this.activeSceneIds.has(entry.sceneId) || !readyToPause;
+      const shouldPlay =
+        !readyToPause ||
+        (!this.idleBehindPreloader && (!entry.sceneId || this.activeSceneIds.has(entry.sceneId)));
       if (shouldPlay && entry.isPaused) {
         entry.instance.play();
         entry.isPaused = false;

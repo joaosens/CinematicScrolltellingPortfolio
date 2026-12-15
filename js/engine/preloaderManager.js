@@ -29,13 +29,21 @@ export class PreloaderManager {
    *   riveController: any,
    *   audioEngine: any,
    *   onLoadSettled?: () => void,
+   *   onEnterStart?: () => void,
    *   onEnterComplete?: () => void,
    * }} opts
    */
-  constructor({ riveController, audioEngine, onLoadSettled = null, onEnterComplete = null }) {
+  constructor({
+    riveController,
+    audioEngine,
+    onLoadSettled = null,
+    onEnterStart = null,
+    onEnterComplete = null,
+  }) {
     this.riveController = riveController;
     this.audioEngine = audioEngine;
     this.onLoadSettled = onLoadSettled;
+    this.onEnterStart = onEnterStart;
     this.onEnterComplete = onEnterComplete;
 
     this.rootEl = document.getElementById('preloader');
@@ -148,7 +156,7 @@ export class PreloaderManager {
 
   async loadRive() {
     await this.riveController.init((frac) => this.setBucket('rive', frac), {
-      selector: '#scene-act1 [data-rive-src]',
+      selector: '#scene-act1 .shot1-character',
     });
     this.monitoredAssets.rive = [...(this.riveController.monitoredSources || [])];
     this.setBucket('rive', 1);
@@ -291,6 +299,7 @@ export class PreloaderManager {
   handleEnter(muted) {
     if (!this.ready || this.entering || this.unmounted) return;
     this.entering = true;
+    this.onEnterStart?.();
 
     this.enterBtn?.setAttribute('disabled', 'true');
     this.mutedBtn?.setAttribute('disabled', 'true');

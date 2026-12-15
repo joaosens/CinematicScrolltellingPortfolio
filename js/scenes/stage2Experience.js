@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-12';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-13';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);

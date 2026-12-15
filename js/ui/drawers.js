@@ -5,8 +5,8 @@
  * - Pré-seleciona categoria no Project Brief ao vir de um Case Study e exige Project Context obrigatório.
  */
 
-import { getProjectById } from '../config/projects.js?v=20261213-12';
-import { SITE_CONFIG } from '../config/siteConfig.js?v=20261213-12';
+import { getProjectById } from '../config/projects.js?v=20261213-13';
+import { SITE_CONFIG } from '../config/siteConfig.js?v=20261213-13';
 
 export class DrawersController {
   /**

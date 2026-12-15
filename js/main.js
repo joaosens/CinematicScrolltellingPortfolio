@@ -1,15 +1,15 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-12';
-import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-12';
-import { PROJECTS } from './config/projects.js?v=20261213-12';
-import { KineticEngine } from './engine/kineticEngine.js?v=20261213-12';
-import { RiveController } from './engine/riveController.js?v=20261213-12';
-import { GroundDust } from './particles/groundDust.js?v=20261213-12';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-12';
-import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-12';
-import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-12';
-import { getAudioEngine } from './engine/audioEngine.js?v=20261213-12';
-import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-12';
-import { DrawersController } from './ui/drawers.js?v=20261213-12';
+import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-13';
+import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-13';
+import { PROJECTS } from './config/projects.js?v=20261213-13';
+import { KineticEngine } from './engine/kineticEngine.js?v=20261213-13';
+import { RiveController } from './engine/riveController.js?v=20261213-13';
+import { GroundDust } from './particles/groundDust.js?v=20261213-13';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-13';
+import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-13';
+import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-13';
+import { getAudioEngine } from './engine/audioEngine.js?v=20261213-13';
+import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-13';
+import { DrawersController } from './ui/drawers.js?v=20261213-13';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -24,7 +24,7 @@ async function bootstrap() {
   const riveController = new RiveController(env);
 
   const dustCanvas = document.getElementById('canvas-dust');
-  const groundDust = dustCanvas ? new GroundDust(dustCanvas, env) : null;
+  let groundDust = null;
 
   const stalkSourceCanvas = document.querySelector('#shot3-stalk-source canvas');
   const wheatBackCanvas = document.getElementById('canvas-wheat-back');
@@ -75,7 +75,7 @@ async function bootstrap() {
   const ensureStage2Loaded = () => {
     if (stage2Experience) return Promise.resolve(stage2Experience);
     if (stage2Promise) return stage2Promise;
-    stage2Promise = import('./scenes/stage2Experience.js?v=20261213-12')
+    stage2Promise = import('./scenes/stage2Experience.js?v=20261213-13')
       .then(async ({ Stage2Experience }) => {
         const inst = new Stage2Experience({ env, audioEngine });
         await inst.init();
@@ -122,6 +122,17 @@ async function bootstrap() {
     onLoadSettled: () => {
       webglTransitions.invalidateCache();
       scrollDirector.updateShot3Layout();
+      riveController.setPreloaderIdle(true);
+    },
+    onEnterStart: () => {
+      riveController.setPreloaderIdle(false);
+      if (!groundDust && dustCanvas) {
+        groundDust = new GroundDust(dustCanvas, env);
+        scrollDirector.dust = groundDust;
+        if (window.__CINEMA_DEBUG__) {
+          window.__CINEMA_DEBUG__.groundDust = groundDust;
+        }
+      }
     },
     onEnterComplete: () => {
       scrollDirector.setPreloading(false);
@@ -136,6 +147,7 @@ async function bootstrap() {
     siteConfig,
     kineticEngine,
     riveController,
+    groundDust,
     wheatRivLayer,
     webglTransitions,
     scrollDirector,
