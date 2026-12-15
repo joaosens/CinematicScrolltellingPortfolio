@@ -1,14 +1,17 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-8';
-import { SITE_CONFIG } from './config/siteConfig.js?v=20261213-8';
-import { KineticEngine } from './engine/kineticEngine.js?v=20261213-8';
-import { RiveController } from './engine/riveController.js?v=20261213-8';
-import { GroundDust } from './particles/groundDust.js?v=20261213-8';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-8';
-import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-8';
-import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-8';
-import { getAudioEngine } from './engine/audioEngine.js?v=20261213-8';
-import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-8';
-import { Stage2Experience } from './scenes/stage2Experience.js?v=20261213-8';
+import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-9';
+import { SITE_CONFIG } from './config/siteConfig.js?v=20261213-9';
+import { PROJECTS } from './config/projects.js?v=20261213-9';
+import { KineticEngine } from './engine/kineticEngine.js?v=20261213-9';
+import { RiveController } from './engine/riveController.js?v=20261213-9';
+import { GroundDust } from './particles/groundDust.js?v=20261213-9';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-9';
+import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-9';
+import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-9';
+import { getAudioEngine } from './engine/audioEngine.js?v=20261213-9';
+import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-9';
+import { PortalVisuals } from './scenes/portalVisuals.js?v=20261213-9';
+import { Stage2Experience } from './scenes/stage2Experience.js?v=20261213-9';
+import { DrawersController } from './ui/drawers.js?v=20261213-9';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -45,7 +48,9 @@ async function bootstrap() {
   const webglTransitions = new WebGLTransitions(webglCanvas, env);
   const audioEngine = getAudioEngine(env);
   audioEngine.init();
-  const stage2Experience = new Stage2Experience({ env });
+  const portalVisuals = new PortalVisuals();
+  const stage2Experience = new Stage2Experience({ env, audioEngine, portalVisuals });
+  const drawersController = new DrawersController({ audioEngine });
 
   riveController.setShot5BreathCallback?.(() => {
     audioEngine.triggerBreath(0);
@@ -95,6 +100,8 @@ async function bootstrap() {
 
   window.__CINEMA_DEBUG__ = {
     env,
+    projects: PROJECTS,
+    siteConfig: SITE_CONFIG,
     kineticEngine,
     riveController,
     wheatRivLayer,
@@ -102,7 +109,9 @@ async function bootstrap() {
     scrollDirector,
     audioEngine,
     preloaderManager,
+    portalVisuals,
     stage2Experience,
+    drawersController,
   };
 
   scrollDirector.init();
@@ -152,15 +161,55 @@ async function bootstrap() {
     });
   }
 
+  const skipBtn = document.getElementById('skip-prologue-btn');
+  skipBtn?.addEventListener('click', () => {
+    audioEngine.playOpticalHoverTick();
+    scrollDirector.skipPrologueToStage2();
+  });
+
+  document.querySelectorAll('[data-s2-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetStage2P = parseFloat(btn.getAttribute('data-s2-nav') || '0');
+      audioEngine.playOpticalHoverTick();
+      scrollDirector.scrollToStage2Progress(targetStage2P);
+    });
+  });
+
+  // Portais circulares clicáveis também abrem Case Study ou Brief Drawer
+  document.querySelectorAll('.rotary-showcase[data-project-id]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-project-id');
+      audioEngine.playOpticalHoverTick();
+      if (id === '05') {
+        drawersController.openBrief();
+      } else if (id) {
+        drawersController.openCaseStudy(id);
+      }
+    });
+  });
+
+  // Foley óptico de hover (20–25ms) em links, botões, portais e capítulos
+  document
+    .querySelectorAll(
+      '.stage2-btn, .stage2-nav__link, .stage2-chapter__btn, .rotary-showcase, #skip-prologue-btn, .stage2-footer__email-btn, .stage2-footer__social-link, #footer-replay-btn'
+    )
+    .forEach((el) => {
+      el.addEventListener('mouseenter', () => {
+        audioEngine.playOpticalHoverTick();
+      });
+    });
+
   document.querySelectorAll('[data-s2-action="contact"]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
+      audioEngine.playOpticalHoverTick();
       scrollDirector.scrollToStage2Footer();
     });
   });
 
   const replayBtn = document.getElementById('footer-replay-btn');
   replayBtn?.addEventListener('click', () => {
+    audioEngine.playOpticalHoverTick();
     scrollDirector.replayToTop();
   });
 
@@ -200,6 +249,7 @@ async function bootstrap() {
   });
 
   window.addEventListener('beforeunload', () => {
+    drawersController.dispose();
     audioEngine.dispose();
     stage2Experience.dispose();
     riveController.destroy();

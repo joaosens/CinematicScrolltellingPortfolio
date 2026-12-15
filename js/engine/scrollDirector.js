@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-8';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-9';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,
@@ -98,6 +98,8 @@ export class ScrollDirector {
       shot6Char: document.querySelector('.shot6-character'),
       shot6Balloon: document.getElementById('shot6-balloon'),
       shot6BalloonText: document.querySelector('#shot6-balloon .shot6-balloon__text'),
+      prologueChrome: document.getElementById('prologue-chrome'),
+      skipVeil: document.getElementById('prologue-skip-veil'),
     };
 
     const wordList = Array.from(document.querySelectorAll('#shot6-balloon .shot6-balloon__word'));
@@ -173,6 +175,12 @@ export class ScrollDirector {
       shot5Released: false,
     };
     this.isReplaying = false;
+    this.lastRegion = 'act1';
+    this.transitionLatch = {
+      minP: 0,
+      untilMs: 0,
+      region: null,
+    };
 
     this.segments = this.computeSegments();
     this.onResizeHandler = () => {
@@ -497,17 +505,86 @@ export class ScrollDirector {
    */
   replayToTop() {
     this.isReplaying = true;
+    this.transitionLatch = { minP: 0, untilMs: 0, region: null };
     this.resetShot6Dialogue();
     this.webgl?.hide();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  scrollToStage2Footer() {
+  /**
+   * Rolagem suave para qualquer progresso normalizado dentro da Etapa 2 (0..1).
+   * @param {number} pStage2Target
+   */
+  scrollToStage2Progress(pStage2Target) {
     this.gates.shot2Released = true;
     this.gates.shot3Released = true;
     this.gates.shot5Released = true;
+    this.transitionLatch = { minP: 0, untilMs: 0, region: null };
+    const S = this.segments;
+    const p = S.portfolio.start + S.portfolio.len * clamp01(pStage2Target);
     const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    window.scrollTo({ top: maxY, behavior: 'smooth' });
+    window.scrollTo({ top: Math.round(maxY * clamp01(p)), behavior: 'smooth' });
+  }
+
+  scrollToStage2Footer() {
+    this.scrollToStage2Progress(0.995);
+  }
+
+  /**
+   * Escape Hatch do Prólogo -> Etapa 2 Frame 1 sem quebrar ScrollTrigger nem áudio.
+   */
+  skipPrologueToStage2() {
+    const S = this.segments;
+    const targetP = S.portfolio.start + S.portfolio.len * 0.055;
+    const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const targetY = Math.ceil(maxY * clamp01(targetP));
+
+    this.gates.shot2Released = true;
+    this.gates.shot3Released = true;
+    this.gates.shot5Released = true;
+    this.transitionLatch = {
+      minP: S.portfolio.start,
+      untilMs: performance.now() + 700,
+      region: 'stage2',
+    };
+
+    this.audio?.transitionToStage2?.();
+    const veil = this.els.skipVeil;
+    const { gsap } = window;
+
+    const performJump = () => {
+      this.resetShot6Dialogue();
+      this.webgl?.hide();
+      this.setEmberPlaying(false);
+      this.setWheatActive(false);
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+      this.prevRawProgress = targetP;
+      this.rawProgress = targetP;
+      this.applyProgress(targetP);
+      if (window.ScrollTrigger) {
+        window.ScrollTrigger.update();
+      }
+    };
+
+    if (gsap && veil) {
+      gsap.killTweensOf(veil);
+      gsap.to(veil, {
+        opacity: 1,
+        duration: 0.24,
+        ease: 'power2.inOut',
+        onComplete: () => {
+          performJump();
+          gsap.to(veil, {
+            opacity: 0,
+            duration: 0.44,
+            delay: 0.05,
+            ease: 'power2.out',
+          });
+        },
+      });
+    } else {
+      performJump();
+    }
   }
 
   setEmberPlaying(shouldPlay) {
@@ -522,7 +599,7 @@ export class ScrollDirector {
 
   nudgeScrollTo(targetProgress) {
     const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const targetY = Math.round(maxY * clamp01(targetProgress));
+    const targetY = Math.ceil(maxY * clamp01(targetProgress)) + 2;
     if (window.scrollY < targetY) {
       window.scrollTo({ top: targetY, behavior: 'auto' });
     }
@@ -543,12 +620,18 @@ export class ScrollDirector {
 
         const readyGate = this.isScrollEngaged(S.cloudDive.start);
         if (readyGate && this.seedCycle.completedCycles >= cycles) {
+          const targetP = S.cloudDive.start + 0.01;
           this.seedCycle.parkedOut = true;
           this.seedCycle.cycleFrac = 0;
           this.gates.shot2Released = true;
+          this.transitionLatch = {
+            minP: targetP,
+            untilMs: performance.now() + 650,
+            region: 'trans-cloudDive',
+          };
           this.renderSeedPositions(0, true);
-          this.nudgeScrollTo(S.cloudDive.start + 0.008);
-          this.applyProgress(Math.max(this.rawProgress, S.cloudDive.start + 0.008));
+          this.nudgeScrollTo(targetP);
+          this.applyProgress(Math.max(this.rawProgress, targetP));
         }
       }
       if (!this.seedCycle.parkedOut) {
@@ -561,9 +644,15 @@ export class ScrollDirector {
       const wantsS3 = !this.gates.shot3Released && this.isScrollEngaged(S.shot4.start);
       this.wheatRiv.setWantsTransition(wantsS3, () => {
         if (!this.gates.shot3Released) {
+          const targetP = S.shot4.start + 0.008;
           this.gates.shot3Released = true;
-          this.nudgeScrollTo(S.shot4.start + 0.008);
-          this.applyProgress(Math.max(this.rawProgress, S.shot4.start + 0.008));
+          this.transitionLatch = {
+            minP: targetP,
+            untilMs: performance.now() + 550,
+            region: 'act2',
+          };
+          this.nudgeScrollTo(targetP);
+          this.applyProgress(Math.max(this.rawProgress, targetP));
         }
       });
       this.wheatRiv.tick(dt, timeScale);
@@ -580,12 +669,18 @@ export class ScrollDirector {
 
         const readyGate = this.isScrollEngaged(S.heatShrink.start);
         if (readyGate && this.leafCycle.completedCycles >= cycles) {
+          const targetP = S.heatShrink.start + 0.01;
           this.leafCycle.parkedOut = true;
           this.leafCycle.cycleFrac = 0;
           this.gates.shot5Released = true;
+          this.transitionLatch = {
+            minP: targetP,
+            untilMs: performance.now() + 600,
+            region: 'trans-heatShrink',
+          };
           this.renderLeafPositions(0, true);
-          this.nudgeScrollTo(S.heatShrink.start + 0.008);
-          this.applyProgress(Math.max(this.rawProgress, S.heatShrink.start + 0.008));
+          this.nudgeScrollTo(targetP);
+          this.applyProgress(Math.max(this.rawProgress, targetP));
         }
       }
       if (!this.leafCycle.parkedOut) {
@@ -778,9 +873,9 @@ export class ScrollDirector {
     }
   }
 
-  applyPortfolioState(pPort) {
+  applyPortfolioState(pPort, visible = false) {
     if (!this.stage2) return;
-    if (pPort <= 0.001) {
+    if (!visible) {
       this.stage2.setVisible(false);
       return;
     }
@@ -790,6 +885,9 @@ export class ScrollDirector {
 
   setPreloading(active) {
     this.isPreloading = Boolean(active);
+    if (this.els.prologueChrome) {
+      this.els.prologueChrome.classList.toggle('is-visible', !this.isPreloading && this.progress < this.segments.ink.start);
+    }
     if (!this.isPreloading) {
       window.ScrollTrigger?.refresh(true);
       this.applyProgress(this.rawProgress);
@@ -830,6 +928,20 @@ export class ScrollDirector {
 
     let p = rawP;
     if (!this.isReplaying) {
+      if (performance.now() < this.transitionLatch.untilMs && this.scrollDirection >= 0) {
+        p = Math.max(p, this.transitionLatch.minP);
+      }
+
+      // Histerese monotônica na transição CloudDive (elimina flash/snap-back ao quadro do Shot-2)
+      if (
+        this.lastRegion === 'trans-cloudDive' &&
+        this.gates.shot2Released &&
+        p < S.cloudDive.start &&
+        !(this.scrollDirection < 0 && rawP < S.cloudDive.start - 0.009)
+      ) {
+        p = S.cloudDive.start + 0.002;
+      }
+
       if (!this.gates.shot2Released && p > S.cloudDive.start - 0.0005) {
         p = S.cloudDive.start - 0.0005;
       } else if (!this.gates.shot3Released && p > S.shot4.start - 0.0005) {
@@ -855,6 +967,10 @@ export class ScrollDirector {
     this.mouseFrozen = false;
     const S = this.segments;
 
+    if (this.els.prologueChrome) {
+      this.els.prologueChrome.classList.toggle('is-visible', p < S.ink.start);
+    }
+
     const wheatLive = p >= S.shot3.start && p < S.shot4.start && !this.gates.shot3Released;
     this.setWheatActive(wheatLive);
 
@@ -864,10 +980,11 @@ export class ScrollDirector {
 
     if (p < S.cloudDive.start) {
       // Ato I: Shot-1 (estático + ancorado) + Impact Shot-2 (ciclos autônomos de sementes)
+      this.lastRegion = 'act1';
       this.webgl.hide();
       this.setActiveScene('scene-act1');
       this.setEmberPlaying(false);
-      this.applyPortfolioState(0);
+      this.applyPortfolioState(0, false);
 
       const p1 = clamp01((p - S.shot1.start) / S.shot1.len);
       const shot2P = clamp01((p - S.shot2.start) / S.shot2.len);
@@ -875,13 +992,16 @@ export class ScrollDirector {
       this.applyAct1State(p1, shot2P, false);
       this.audio?.updateTimelineState({ region: 'act1' });
     } else if (p < S.cloudDive.end) {
-      // Transição WebGL CloudDive: origem congelada do Ato I + destino AO VIVO do Ato II (sem trigos soltos)
+      // Transição WebGL CloudDive: captura segura antes de desativar Ato I + destino AO VIVO do Ato II
+      this.lastRegion = 'trans-cloudDive';
+      this.mouseFrozen = true;
+      this.applyAct1State(1, 1, true);
+      this.setActiveScene('scene-act1', ['scene-act2']);
+      this.webgl.ensureFromCaptured('act1-to-act2', this.scenes.act1);
+
       this.setActiveScene('scene-act2');
       this.setEmberPlaying(false);
-      this.applyPortfolioState(0);
-      this.mouseFrozen = true;
-
-      this.applyAct1State(1, 1, true);
+      this.applyPortfolioState(0, false);
       this.applyAct2State(0, 0, true);
 
       const t = (p - S.cloudDive.start) / S.cloudDive.len;
@@ -899,9 +1019,10 @@ export class ScrollDirector {
       this.audio?.updateTimelineState({ region: 'trans-cloudDive', transitionProgress: t });
     } else if (p < S.flameWipe.start) {
       // Ato II: Shot-3 (3 planos autônomos de shot-3(2).riv) + Impact Shot-4
+      this.lastRegion = 'act2';
       this.webgl.hide();
       this.setActiveScene('scene-act2');
-      this.applyPortfolioState(0);
+      this.applyPortfolioState(0, false);
 
       const impactP = clamp01((p - S.shot4.start) / S.shot4.len);
       const p2 = clamp01((p - S.shot3.start) / (S.shot3.len + S.shot4.len));
@@ -910,37 +1031,28 @@ export class ScrollDirector {
       this.applyAct2State(p2, impactP, burningActive);
       this.audio?.updateTimelineState({ region: 'act2', burningActive });
     } else if (p < S.flameWipe.end) {
-      // Transição WebGL FlameWipe: origem congelada do Ato II + destino AO VIVO do Ato III (sem folhas)
-      this.setActiveScene('scene-act3');
-      this.setEmberPlaying(true);
-      this.applyPortfolioState(0);
+      // Transição DarkInkWipe seca/orgânica (substitui fogo laranja por varredura de fumaça/tinta obsidiana)
+      this.lastRegion = 'trans-darkWipe';
       this.mouseFrozen = true;
-
       this.applyAct2State(1, 1, true);
+      this.setActiveScene('scene-act2', ['scene-act3']);
+      this.webgl.ensureFromCaptured('act2-to-act3', this.scenes.act2);
+
+      this.setActiveScene('scene-act3');
+      this.setEmberPlaying(false);
+      this.applyPortfolioState(0, false);
       this.applyAct3State(0, 0, true);
 
       const t = (p - S.flameWipe.start) / S.flameWipe.len;
-      this.webgl.renderGlTransition(
-        'flameWipe',
-        'act2-to-act3',
-        this.scenes.act2,
-        this.scenes.act3,
-        t,
-        {
-          direction: [0, 1],
-          height: Number(this.env.FLAMEWIPE_HEIGHT) || 0.44,
-          scorch: Number(this.env.FLAMEWIPE_SCORCH) || 0.75,
-          glow: Number(this.env.FLAMEWIPE_GLOW) || 0.72,
-          color: [1.0, 0.36, 0.06],
-        }
-      );
-      this.audio?.updateTimelineState({ region: 'trans-flameWipe', transitionProgress: t });
+      this.webgl.renderDarkWipe('act2-to-act3', this.scenes.act2, this.scenes.act3, t);
+      this.audio?.updateTimelineState({ region: 'trans-darkWipe', transitionProgress: t });
     } else if (p < S.heatShrink.start) {
       // Ato III: tronco 1/3 -> 5/6 e depois ciclos autônomos de folhas
+      this.lastRegion = 'act3-shot5';
       this.webgl.hide();
       this.setActiveScene('scene-act3');
       this.setEmberPlaying(false);
-      this.applyPortfolioState(0);
+      this.applyPortfolioState(0, false);
 
       const trunkP = clamp01((p - S.shot5Trunk.start) / S.shot5Trunk.len);
       const leavesP = clamp01((p - S.shot5Leaves.start) / S.shot5Leaves.len);
@@ -956,12 +1068,15 @@ export class ScrollDirector {
       }
     } else if (p < S.heatShrink.end) {
       // Transição WebGL HeatShrink: origem congelada do Ato III + destino AO VIVO do Shot-6
+      this.lastRegion = 'trans-heatShrink';
+      this.mouseFrozen = true;
+      this.applyAct3State(1, 1, true);
+      this.setActiveScene('scene-act3', ['scene-act4']);
+      this.webgl.ensureFromCaptured('act3-to-act4', this.scenes.act3);
+
       this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
-      this.applyPortfolioState(0);
-      this.mouseFrozen = true;
-
-      this.applyAct3State(1, 1, true);
+      this.applyPortfolioState(0, false);
       this.applyAct4State(0);
 
       const t = (p - S.heatShrink.start) / S.heatShrink.len;
@@ -980,10 +1095,11 @@ export class ScrollDirector {
       this.audio?.updateTimelineState({ region: 'trans-heatShrink', transitionProgress: t });
     } else if (p < S.ink.start) {
       // Clímax Shot-6 sobre branco puro
+      this.lastRegion = 'shot6';
       this.webgl.hide();
       this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
-      this.applyPortfolioState(0);
+      this.applyPortfolioState(0, false);
 
       const p4 = clamp01((p - S.shot6.start) / S.shot6.len);
       this.applyAct4State(p4);
@@ -993,28 +1109,30 @@ export class ScrollDirector {
       }
       this.audio?.updateTimelineState({ region: 'shot6' });
     } else if (p < S.ink.end) {
-      // Ink Bleed Procedural (trava o float do balão para coesão de 100% no frame capturado)
+      // Ink Bleed Orgânico + pré-aquecimento da Etapa 2 atrás do canvas (zero blackout no handoff)
+      this.lastRegion = 'ink';
       this.setActiveScene('scene-act4');
       this.setEmberPlaying(false);
-      this.applyPortfolioState(0);
       this.mouseFrozen = true;
       this.shot6Dialogue.floatTween?.pause();
 
       this.applyAct4State(1);
       const tInk = (p - S.ink.start) / S.ink.len;
+      this.applyPortfolioState(0, tInk >= 0.88);
       this.webgl.renderInkBleed(this.scenes.act4, tInk);
       this.audio?.updateTimelineState({ region: 'ink', inkProgress: tInk });
     } else {
       // Etapa 2 dimensional em Three.js + Footer + retorno sonoro progressivo ao longo do Frame 1
+      this.lastRegion = 'stage2';
       this.webgl.hide();
       this.setEmberPlaying(false);
 
       const pPort = clamp01((p - S.portfolio.start) / S.portfolio.len);
       // Pausa todas as instâncias Rive quando a Etapa 2 está em tela para zero consumo de CPU
       this.setActiveScene(pPort > 0.02 ? null : 'scene-act4');
-      this.applyPortfolioState(pPort);
-      const audioRecovery = clamp01(pPort / 0.13);
-      const footerProgress = clamp01((pPort - 0.90) / 0.10);
+      this.applyPortfolioState(pPort, true);
+      const audioRecovery = clamp01(pPort / 0.14);
+      const footerProgress = clamp01((pPort - 0.922) / 0.056);
       this.audio?.updateTimelineState({
         region: 'stage2',
         stage2Progress: audioRecovery,

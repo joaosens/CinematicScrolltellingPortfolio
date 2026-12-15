@@ -35,7 +35,7 @@
   />
 
   <link rel="stylesheet" href="css/reset.css" />
-  <link rel="stylesheet" href="css/cinema.css?v=20261213-8" />
+  <link rel="stylesheet" href="css/cinema.css?v=20261213-9" />
 
   <script type="importmap">
     {
@@ -97,6 +97,15 @@
     </span>
     <span class="audio-toggle__label">AUDIO OFF</span>
   </button>
+
+  <!-- Identidade imediata do Prólogo + Escape Hatch para a Etapa 2 -->
+  <div id="prologue-chrome" class="prologue-chrome" aria-label="Prologue Navigation">
+    <div class="prologue-chrome__brand">SENS LABS — PROLOGUE</div>
+    <button id="skip-prologue-btn" class="prologue-skip-btn" type="button">
+      SKIP PROLOGUE <span aria-hidden="true">→</span>
+    </button>
+  </div>
+  <div id="prologue-skip-veil" class="prologue-skip-veil" aria-hidden="true"></div>
 
   <!-- Trilha longa de scroll (3200vh) para pacing cinematográfico -->
   <div id="scroll-track" aria-hidden="true"></div>
@@ -415,11 +424,42 @@
   <section class="stage2-section" id="stage2-section" aria-label="Stage 2 — Interactive 3D Showcase">
     <canvas id="stage2-webgl" class="stage2-webgl" aria-hidden="true"></canvas>
 
-    <header class="stage2-header" aria-label="Sens Labs Identity">
-      <span class="stage2-header__brand">SENS LABS</span>
-      <span class="stage2-header__rule" aria-hidden="true"></span>
-      <span class="stage2-header__author">JOÃO SENS</span>
+    <header class="stage2-header" aria-label="Sens Labs Identity and Navigation">
+      <div class="stage2-header__identity">
+        <span class="stage2-header__brand">SENS LABS</span>
+        <span class="stage2-header__rule" aria-hidden="true"></span>
+        <span class="stage2-header__author">JOÃO SENS</span>
+      </div>
+      <nav class="stage2-nav" aria-label="Stage 2 Navigation">
+        <button type="button" class="stage2-nav__link" data-s2-nav="0.28">WORK</button>
+        <button type="button" class="stage2-nav__link" data-s2-nav="0.745">CAPABILITIES</button>
+        <button type="button" class="stage2-nav__link" data-s2-nav="0.985">CONTACT</button>
+      </nav>
     </header>
+
+    <!-- Indicador vertical discreto de capítulo (01 a 05 com traço ativo em #B91C1C) -->
+    <nav id="stage2-chapter-nav" class="stage2-chapter-nav" aria-label="Stage 2 Chapter Index">
+      <button type="button" class="stage2-chapter__btn is-active" data-chapter="1" data-s2-nav="0.055">
+        <span class="stage2-chapter__num">01</span>
+        <span class="stage2-chapter__line" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="stage2-chapter__btn" data-chapter="2" data-s2-nav="0.28">
+        <span class="stage2-chapter__num">02</span>
+        <span class="stage2-chapter__line" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="stage2-chapter__btn" data-chapter="3" data-s2-nav="0.56">
+        <span class="stage2-chapter__num">03</span>
+        <span class="stage2-chapter__line" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="stage2-chapter__btn" data-chapter="4" data-s2-nav="0.745">
+        <span class="stage2-chapter__num">04</span>
+        <span class="stage2-chapter__line" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="stage2-chapter__btn" data-chapter="5" data-s2-nav="0.835">
+        <span class="stage2-chapter__num">05</span>
+        <span class="stage2-chapter__line" aria-hidden="true"></span>
+      </button>
+    </nav>
 
     <!-- Interactive drag zone over 3D Dagger in pinned stations -->
     <div
@@ -454,14 +494,14 @@
       </div>
     </div>
 
-    <!-- Frame 2: Station 01 (Pinned) — Dagger Left | Portal 01 + Blood Ink Right -->
+    <!-- Frame 2: Station 01 (Pinned) — Dagger Left | Portal 01 DOCCERTO + Blood Ink Right -->
     <article
       class="stage2-frame stage2-frame--f2 stage2-station stage2-station--right"
       id="stage2-f2"
-      aria-label="Project 01 — Motor Cinemascope"
+      aria-label="Project 01 — DocCerto"
     >
       <div class="stage2-station__col stage2-station__panel">
-        <div class="rotary-showcase" data-rotary="1">
+        <div class="rotary-showcase" data-rotary="1" data-project-id="01">
           <svg class="rotary-showcase__reticle" viewBox="0 0 260 260" aria-hidden="true">
             <circle
               class="rotary-showcase__ticks"
@@ -490,7 +530,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-3.png" alt="Motor Cinemascope Preview" />
+            <canvas class="rotary-showcase__canvas" data-portal-theme="doccerto" width="256" height="256" aria-hidden="true"></canvas>
             <span class="rotary-showcase__index">01</span>
           </div>
         </div>
@@ -511,12 +551,12 @@
               data-ink-rot="0.28"
               data-ink-scale="1.18"
             ></span>
-            <h2 class="stage2-title">MOTOR CINEMASCOPE</h2>
+            <h2 class="stage2-title">DOCCERTO</h2>
           </div>
           <p class="stage2-desc">
-            AUDIOVISUAL DEVELOPMENT, ART DIRECTION AND CREATIVE ENGINEERING IN MOTION.
+            INTELLIGENT DOCUMENT ENGINE — AUTOMATED EXTRACTION, VALIDATION &amp; AI WORKFLOWS.
           </p>
-          <a href="#stage2-f2" class="stage2-btn" data-s2-action="explore">
+          <a href="#case-study-01" class="stage2-btn" data-s2-action="explore" data-project-id="01">
             <span>EXPLORE</span>
             <span class="stage2-btn__arrow" aria-hidden="true"></span>
           </a>
@@ -524,14 +564,14 @@
       </div>
     </article>
 
-    <!-- Frame 3: Station 02 (Pinned, Inverted) — Portal 02 + Blood Ink Left | Dagger Right -->
+    <!-- Frame 3: Station 02 (Pinned, Inverted) — Portal 02 ORCAEXATO + Blood Ink Left | Dagger Right -->
     <article
       class="stage2-frame stage2-frame--f3 stage2-station stage2-station--left"
       id="stage2-f3"
-      aria-label="Project 02 — Dynamic Audio Engine"
+      aria-label="Project 02 — OrcaExato"
     >
       <div class="stage2-station__col stage2-station__panel">
-        <div class="rotary-showcase" data-rotary="2">
+        <div class="rotary-showcase" data-rotary="2" data-project-id="02">
           <svg class="rotary-showcase__reticle" viewBox="0 0 260 260" aria-hidden="true">
             <circle
               class="rotary-showcase__ticks"
@@ -560,7 +600,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-5.png" alt="Dynamic Audio Engine Preview" />
+            <canvas class="rotary-showcase__canvas" data-portal-theme="orcaexato" width="256" height="256" aria-hidden="true"></canvas>
             <span class="rotary-showcase__index">02</span>
           </div>
         </div>
@@ -581,12 +621,12 @@
               data-ink-rot="-0.32"
               data-ink-scale="1.08"
             ></span>
-            <h2 class="stage2-title">DYNAMIC AUDIO ENGINE</h2>
+            <h2 class="stage2-title">ORCAEXATO</h2>
           </div>
           <p class="stage2-desc">
-            SYNTHESIS, REAL-TIME SIGNAL PROCESSING AND SPATIAL AUDIO FOR IMMERSIVE EXPERIENCES.
+            PRECISION QUOTING PLATFORM — PARAMETRIC PRICING ENGINE &amp; FULL-STACK COMMERCIAL OPS.
           </p>
-          <a href="#stage2-f3" class="stage2-btn" data-s2-action="explore">
+          <a href="#case-study-02" class="stage2-btn" data-s2-action="explore" data-project-id="02">
             <span>EXPLORE</span>
             <span class="stage2-btn__arrow" aria-hidden="true"></span>
           </a>
@@ -594,14 +634,14 @@
       </div>
     </article>
 
-    <!-- Frame 4: Station 03 — Portal 03 Left, Monumental Right Arch + Deep Left Tail -->
+    <!-- Frame 4: Station 03 — Portal 03 GLOSAZERO / RECUPERASIMPLES Left -->
     <article
       class="stage2-frame stage2-frame--f4"
       id="stage2-f4"
-      aria-label="Project 03 — Organic Vector Motion"
+      aria-label="Project 03 — GlosaZero and RecuperaSimples"
     >
       <div class="stage2-f4-layout">
-        <div class="rotary-showcase rotary-showcase--large" data-rotary="3">
+        <div class="rotary-showcase rotary-showcase--large" data-rotary="3" data-project-id="03">
           <svg class="rotary-showcase__reticle" viewBox="0 0 260 260" aria-hidden="true">
             <circle
               class="rotary-showcase__ticks"
@@ -630,7 +670,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-4.png" alt="Organic Vector Motion Preview" />
+            <canvas class="rotary-showcase__canvas" data-portal-theme="glosazero" width="256" height="256" aria-hidden="true"></canvas>
             <span class="rotary-showcase__index">03</span>
           </div>
         </div>
@@ -651,15 +691,15 @@
               data-ink-rot="-0.44"
               data-ink-scale="1.05"
             ></span>
-            <h2 class="stage2-title stage2-title--stacked">ORGANIC<br />VECTOR MOTION</h2>
+            <h2 class="stage2-title stage2-title--stacked">GLOSAZERO /<br />RECUPERASIMPLES</h2>
           </div>
           <p class="stage2-desc">
-            PROCEDURAL, VECTOR AND GENERATIVE ANIMATION WITH ORGANIC FLOW AND PRECISION CONTROL.
+            REVENUE RECOVERY &amp; COMPLIANCE ARCHITECTURE — AUTOMATED FISCAL &amp; BILLING AUDIT.
           </p>
           <div class="stage2-tags-line">
-            MOTION &nbsp;/&nbsp; VFX &nbsp;/&nbsp; GENERATIVE &nbsp;/&nbsp; REAL-TIME
+            COMPLIANCE &nbsp;/&nbsp; REVENUE OPS &nbsp;/&nbsp; DATA PIPELINE &nbsp;/&nbsp; AUDIT
           </div>
-          <a href="#stage2-f4" class="stage2-btn" data-s2-action="explore">
+          <a href="#case-study-03" class="stage2-btn" data-s2-action="explore" data-project-id="03">
             <span>EXPLORE</span>
             <span class="stage2-btn__arrow" aria-hidden="true"></span>
           </a>
@@ -667,10 +707,10 @@
       </div>
     </article>
 
-    <!-- Frame 5: Finale — Diagonal Slash Separating Portal 04 (Top-Left) & Portal 05 + CTA (Bottom-Right) -->
-    <div class="stage2-frame stage2-frame--f5" id="stage2-f5" aria-label="Finale and Contact">
+    <!-- Frame 5: Finale — Portal 04 CREATIVE WEBGL & AUDIO LAB (TL) & Portal 05 INITIATE A PROJECT (BR) -->
+    <div class="stage2-frame stage2-frame--f5" id="stage2-f5" aria-label="Capabilities and Initiation">
       <div class="stage2-f5-node stage2-f5-node--tl">
-        <div class="rotary-showcase rotary-showcase--md" data-rotary="4">
+        <div class="rotary-showcase rotary-showcase--md" data-rotary="4" data-project-id="04">
           <svg class="rotary-showcase__reticle" viewBox="0 0 260 260" aria-hidden="true">
             <circle
               class="rotary-showcase__ticks"
@@ -699,7 +739,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-1.png" alt="Zero-Framework Craft Preview" />
+            <canvas class="rotary-showcase__canvas" data-portal-theme="webgllab" width="256" height="256" aria-hidden="true"></canvas>
             <span class="rotary-showcase__index">04</span>
           </div>
         </div>
@@ -713,16 +753,20 @@
               data-ink-rot="-0.2"
               data-ink-scale="1.22"
             ></span>
-            <h2 class="stage2-title stage2-title--md">ZERO-FRAMEWORK<br />CRAFT</h2>
+            <h2 class="stage2-title stage2-title--md">CREATIVE WEBGL<br />&amp; AUDIO LAB</h2>
           </div>
           <p class="stage2-desc">
-            BESPOKE ARCHITECTURE, RAW PERFORMANCE AND TOTAL CONTROL OVER THE EXPERIENCE.
+            THREE.JS, CUSTOM GLSL SHADERS, RIVE WASM &amp; REAL-TIME WEB AUDIO ENGINEERING.
           </p>
+          <a href="#case-study-04" class="stage2-btn" data-s2-action="explore" data-project-id="04">
+            <span>EXPLORE</span>
+            <span class="stage2-btn__arrow" aria-hidden="true"></span>
+          </a>
         </div>
       </div>
 
       <div class="stage2-f5-node stage2-f5-node--br">
-        <div class="rotary-showcase rotary-showcase--md" data-rotary="5">
+        <div class="rotary-showcase rotary-showcase--md" data-rotary="5" data-project-id="05">
           <svg class="rotary-showcase__reticle" viewBox="0 0 260 260" aria-hidden="true">
             <circle
               class="rotary-showcase__ticks"
@@ -751,7 +795,7 @@
             </g>
           </svg>
           <div class="rotary-showcase__disc">
-            <img src="assets/images/background/shot-2.png" alt="Contact Sens Labs Preview" />
+            <canvas class="rotary-showcase__canvas" data-portal-theme="initiate" width="256" height="256" aria-hidden="true"></canvas>
             <span class="rotary-showcase__index">05</span>
           </div>
         </div>
@@ -773,11 +817,11 @@
               data-ink-scale="1.0"
             ></span>
             <h2 class="stage2-title stage2-title--md">
-              LET'S BUILD<br />SOMETHING<br />UNFORGETTABLE
+              INITIATE<br />A PROJECT
             </h2>
           </div>
-          <a href="#stage2-f5" class="stage2-btn stage2-btn--contact" data-s2-action="contact">
-            <span>INITIATE CONTACT</span>
+          <a href="#project-brief" class="stage2-btn stage2-btn--contact" data-s2-action="open-brief">
+            <span>START A PROJECT BRIEF</span>
             <span class="stage2-btn__arrow" aria-hidden="true"></span>
           </a>
         </div>
@@ -803,15 +847,25 @@
           <div class="stage2-footer__actions">
             <button
               type="button"
+              id="footer-start-brief"
+              class="stage2-btn stage2-btn--primary"
+              data-s2-action="open-brief"
+            >
+              <span>START A PROJECT BRIEF</span>
+              <span class="stage2-btn__arrow" aria-hidden="true"></span>
+            </button>
+
+            <button
+              type="button"
               id="footer-copy-email"
               class="stage2-footer__email-btn"
               aria-label="Copy contact email to clipboard"
             >
-              <span class="stage2-footer__email-value" id="footer-email-text">joaoeduardo.analytics@gmail.com</span>
+              <span class="stage2-footer__email-value" id="footer-email-text">joao@senslabs.dev</span>
               <span class="stage2-footer__copy-badge" id="footer-copy-badge">COPY</span>
             </button>
 
-            <a id="footer-mailto" class="stage2-btn stage2-footer__direct-btn" href="mailto:joaoeduardo.analytics@gmail.com">
+            <a id="footer-mailto" class="stage2-btn stage2-footer__direct-btn" href="mailto:joao@senslabs.dev">
               <span>DIRECT EMAIL</span>
               <span class="stage2-btn__arrow" aria-hidden="true"></span>
             </a>
@@ -881,12 +935,128 @@
     </footer>
   </section>
 
+  <!-- Backdrop compartilhado para Case Study & Project Brief Drawers -->
+  <div id="studio-drawer-backdrop" class="studio-drawer-backdrop" aria-hidden="true"></div>
+
+  <!-- Case Study Drawer (Portais 01..04) -->
+  <aside
+    id="case-study-drawer"
+    class="studio-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="cs-drawer-title"
+  >
+    <div class="studio-drawer__panel">
+      <div class="studio-drawer__top">
+        <span id="cs-drawer-index" class="studio-drawer__index">01 // CASE STUDY</span>
+        <button type="button" class="studio-drawer__close" data-drawer-close>CLOSE [ × ]</button>
+      </div>
+      <div class="studio-drawer__header">
+        <span id="cs-drawer-category" class="studio-drawer__category">AI &amp; AUTOMATION SAAS</span>
+        <h2 id="cs-drawer-title" class="studio-drawer__title">DOCCERTO</h2>
+        <p id="cs-drawer-subtitle" class="studio-drawer__subtitle">INTELLIGENT DOCUMENT ENGINE</p>
+      </div>
+      <div class="studio-drawer__body">
+        <section class="studio-drawer__section">
+          <h3 class="studio-drawer__label">CHALLENGE</h3>
+          <p id="cs-drawer-challenge" class="studio-drawer__text"></p>
+        </section>
+        <section class="studio-drawer__section">
+          <h3 class="studio-drawer__label">ARCHITECTURE &amp; STACK</h3>
+          <p id="cs-drawer-architecture" class="studio-drawer__text"></p>
+          <div id="cs-drawer-stack" class="studio-drawer__chips"></div>
+        </section>
+        <section class="studio-drawer__section studio-drawer__section--outcome">
+          <h3 class="studio-drawer__label">KEY OUTCOME</h3>
+          <p id="cs-drawer-outcome" class="studio-drawer__text"></p>
+        </section>
+      </div>
+      <div class="studio-drawer__footer">
+        <button type="button" id="cs-drawer-similar" class="stage2-btn stage2-btn--primary">
+          <span>REQUEST SIMILAR BUILD</span>
+          <span class="stage2-btn__arrow" aria-hidden="true"></span>
+        </button>
+        <a id="cs-drawer-live" class="stage2-btn" href="https://github.com/joaosens" target="_blank" rel="noopener noreferrer">
+          <span data-live-label>VISIT LIVE</span>
+          <span class="stage2-btn__arrow" aria-hidden="true"></span>
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Self-Serve Project Brief Drawer (Portal 05 & Footer CTA) -->
+  <aside
+    id="project-brief-drawer"
+    class="studio-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="brief-drawer-title"
+  >
+    <div class="studio-drawer__panel">
+      <div class="studio-drawer__top">
+        <span class="studio-drawer__index">SENS LABS // ASYNC BRIEFING</span>
+        <button type="button" class="studio-drawer__close" data-drawer-close>CLOSE [ × ]</button>
+      </div>
+      <div class="studio-drawer__header">
+        <span class="studio-drawer__category">HIGH-IMPACT PRODUCT &amp; WEBGL STUDIO</span>
+        <h2 id="brief-drawer-title" class="studio-drawer__title">START A PROJECT BRIEF</h2>
+        <p class="studio-drawer__subtitle">SELECT YOUR TRACK AND DISPATCH DIRECTLY</p>
+      </div>
+      <div class="studio-drawer__body">
+        <div class="studio-drawer__section">
+          <span class="studio-drawer__label">PROJECT TYPE</span>
+          <div class="studio-drawer__option-grid">
+            <button type="button" class="studio-drawer__option is-selected" data-brief-type="AI &amp; Automation SaaS">AI &amp; AUTOMATION SAAS</button>
+            <button type="button" class="studio-drawer__option" data-brief-type="Full-Stack Web Product">FULL-STACK WEB PRODUCT</button>
+            <button type="button" class="studio-drawer__option" data-brief-type="Creative WebGL / Flagship">CREATIVE WEBGL / FLAGSHIP</button>
+            <button type="button" class="studio-drawer__option" data-brief-type="Architecture Audit">ARCHITECTURE AUDIT</button>
+          </div>
+        </div>
+        <div class="studio-drawer__section">
+          <span class="studio-drawer__label">SCOPE &amp; TIMELINE</span>
+          <div class="studio-drawer__option-grid">
+            <button type="button" class="studio-drawer__option" data-brief-scope="MVP (3–5 Weeks)">MVP (3–5 WEEKS)</button>
+            <button type="button" class="studio-drawer__option is-selected" data-brief-scope="Flagship Build (6–10 Weeks)">FLAGSHIP (6–10 WEEKS)</button>
+            <button type="button" class="studio-drawer__option" data-brief-scope="Studio Retainer">STUDIO RETAINER</button>
+          </div>
+        </div>
+        <div class="studio-drawer__fields">
+          <label class="studio-drawer__field">
+            <span class="studio-drawer__label">NAME / COMPANY</span>
+            <input id="brief-name-input" class="studio-drawer__input" type="text" placeholder="Your name or studio" />
+          </label>
+          <label class="studio-drawer__field">
+            <span class="studio-drawer__label">EMAIL OR WHATSAPP</span>
+            <input id="brief-contact-input" class="studio-drawer__input" type="text" placeholder="you@company.com / +55..." />
+          </label>
+          <label class="studio-drawer__field">
+            <span class="studio-drawer__label">PROJECT CONTEXT</span>
+            <textarea id="brief-context-input" class="studio-drawer__textarea" rows="3" placeholder="Core goals, constraints or live target deadline..."></textarea>
+          </label>
+        </div>
+      </div>
+      <div class="studio-drawer__footer">
+        <button type="button" id="brief-dispatch-email" class="stage2-btn stage2-btn--primary">
+          <span>DISPATCH VIA EMAIL</span>
+          <span class="stage2-btn__arrow" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="brief-dispatch-whatsapp" class="stage2-btn">
+          <span>WHATSAPP</span>
+          <span class="stage2-btn__arrow" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="brief-copy-btn" class="studio-drawer__close">COPY BRIEF TEXT</button>
+      </div>
+    </div>
+  </aside>
+
   <!-- GSAP + ScrollTrigger + Rive Canvas Runtime -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js"></script>
 
   <!-- Aplicação ES Modules -->
-  <script type="module" src="js/main.js?v=20261213-8"></script>
+  <script type="module" src="js/main.js?v=20261213-9"></script>
 </body>
 </html>

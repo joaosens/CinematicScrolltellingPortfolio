@@ -9,7 +9,7 @@
  * - Submersão progressiva no Ink VFX (20000 -> 160 Hz, gain 1.0 -> 0.06) e retorno na Etapa 2
  */
 
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-8';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-9';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const clamp01 = (value) => clamp(value, 0, 1);
@@ -22,8 +22,8 @@ export const AUDIO_VOLUMES = Object.freeze({
   nordicAtmosphere: 0.35,
   nordicStage2: 0.22,
   melancholic: 0.38,
-  mountainWind: 0.18,
-  smoothWind: 0.22,
+  mountainWind: 0.072,
+  smoothWind: 0.088,
   burning: 0.24,
   dryGrassRustling: 0.16,
   deepBreath: 0.52,
@@ -227,10 +227,36 @@ export class AudioEngine {
     this.sfxAmbientBus = null;
     /** @type {GainNode | null} */
     this.sfxSyncBus = null;
+    /** @type {GainNode | null} */
+    this.foleyBus = null;
     /** @type {BiquadFilterNode | null} */
     this.masterLowPass = null;
     /** @type {GainNode | null} */
     this.masterGain = null;
+
+    /** @type {Record<string, BiquadFilterNode | null>} */
+    this.windLowPassFilters = {
+      'mountain-wind': null,
+      'smooth-wind': null,
+    };
+    this.windModElapsed = 0;
+
+    // Foley procedural (Stage 2)
+    /** @type {AudioBuffer | null} */
+    this.foleyNoiseBuffer = null;
+    /** @type {AudioBufferSourceNode | null} */
+    this.daggerFoleySource = null;
+    /** @type {BiquadFilterNode | null} */
+    this.daggerFoleyFilter = null;
+    /** @type {GainNode | null} */
+    this.daggerFoleyGain = null;
+    this.lastHoverTickMs = 0;
+    this.lastStationImpactMs = 0;
+    this.lastImpactStationId = null;
+    this.foleyStats = {
+      hoverTicks: 0,
+      stationImpacts: 0,
+    };
 
     this.initialized = false;
     this.disposed = false;
@@ -522,6 +548,7 @@ export class AudioEngine {
     this.musicBus = ctx.createGain();
     this.sfxAmbientBus = ctx.createGain();
     this.sfxSyncBus = ctx.createGain();
+    this.foleyBus = ctx.createGain();
 
     this.masterLowPass = ctx.createBiquadFilter();
     this.masterLowPass.type = 'lowpass';
@@ -535,11 +562,13 @@ export class AudioEngine {
     this.musicBus.gain.setValueAtTime(this.duckGain, ctx.currentTime);
     this.sfxAmbientBus.gain.setValueAtTime(this.duckGain, ctx.currentTime);
     this.sfxSyncBus.gain.setValueAtTime(1.0, ctx.currentTime);
+    this.foleyBus.gain.setValueAtTime(1.0, ctx.currentTime);
 
     this.musicBus.connect(this.masterLowPass);
     this.sfxAmbientBus.connect(this.masterLowPass);
     this.sfxSyncBus.connect(this.masterLowPass);
     this.masterLowPass.connect(this.masterGain);
+    this.foleyBus.connect(this.masterGain);
     this.masterGain.connect(ctx.destination);
 
     // Conecta cada faixa individual ao seu GainNode + filtro cirúrgico opcional -> bus
@@ -555,7 +584,30 @@ export class AudioEngine {
             ? this.sfxAmbientBus
             : this.sfxSyncBus;
 
-      if (track.spec.eqType && track.spec.eqHz) {
+      // Ventos do prólogo recebem passa-baixa dinâmico contínuo para suavizar loops
+      if (track.name === 'mountain-wind' || track.name === 'smooth-wind') {
+        const windLp = ctx.createBiquadFilter();
+        windLp.type = 'lowpass';
+        windLp.frequency.setValueAtTime(1650, ctx.currentTime);
+        windLp.Q.setValueAtTime(0.65, ctx.currentTime);
+        this.windLowPassFilters[track.name] = windLp;
+
+        if (track.spec.eqType && track.spec.eqHz) {
+          const eq = ctx.createBiquadFilter();
+          eq.type = track.spec.eqType;
+          eq.frequency.setValueAtTime(
+            track.name === 'smooth-wind' ? this.eq.smoothWindHighpassHz : track.spec.eqHz,
+            ctx.currentTime
+          );
+          eq.Q.setValueAtTime(0.707, ctx.currentTime);
+          track.eqNode = eq;
+          gainNode.connect(eq);
+          eq.connect(windLp);
+        } else {
+          gainNode.connect(windLp);
+        }
+        windLp.connect(targetBus);
+      } else if (track.spec.eqType && track.spec.eqHz) {
         const eqHz =
           track.name === 'smooth-wind'
             ? this.eq.smoothWindHighpassHz
@@ -1050,6 +1102,237 @@ export class AudioEngine {
   }
 
   /**
+   * Garante buffer de ruído rosa/branco procedural para sintetizar Foley Web Audio sem arquivos MP3 extras.
+   * @returns {AudioBuffer | null}
+   */
+  ensureFoleyNoiseBuffer() {
+    if (!this.ctx) return null;
+    if (this.foleyNoiseBuffer) return this.foleyNoiseBuffer;
+
+    const length = Math.floor(this.ctx.sampleRate * 2.0);
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.042;
+      b2 = 0.95 * b2 + white * 0.068;
+      data[i] = clamp((b0 + b1 + b2 + white * 0.25) * 0.55, -1, 1);
+    }
+    this.foleyNoiseBuffer = buffer;
+    return buffer;
+  }
+
+  ensureDaggerFoleyNodes() {
+    if (!this.ctx || !this.foleyBus || this.daggerFoleySource) return;
+    const noiseBuf = this.ensureFoleyNoiseBuffer();
+    if (!noiseBuf) return;
+
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2600, now);
+    filter.Q.setValueAtTime(4.5, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0, now);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.foleyBus);
+    src.start(now);
+
+    this.daggerFoleySource = src;
+    this.daggerFoleyFilter = filter;
+    this.daggerFoleyGain = gain;
+  }
+
+  /**
+   * Modula ruído metálico filtrado (bandpass 2.4–4.2 kHz, ganho máx <= 0.04) pela velocidade angular da Adaga 3D.
+   * @param {number} angularSpeed
+   */
+  updateDaggerDragFoley(angularSpeed) {
+    if (this.disposed || !this.ctx || !this.foleyBus || !this.isUnlocked) return;
+    if (this.isMuted || this.ctx.state !== 'running') {
+      if (this.daggerFoleyGain) {
+        this.daggerFoleyGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+      }
+      return;
+    }
+
+    const norm = clamp01(angularSpeed / 0.22);
+    if (norm > 0.02 && !this.daggerFoleySource) {
+      this.ensureDaggerFoleyNodes();
+    }
+    if (!this.daggerFoleyGain || !this.daggerFoleyFilter) return;
+
+    const now = this.ctx.currentTime;
+    const targetGain = norm > 0.015 ? Math.min(0.04, norm * 0.04) : 0.0;
+    const targetFreq = 2400 + norm * 1800;
+    this.daggerFoleyFilter.frequency.setTargetAtTime(targetFreq, now, 0.04);
+    this.daggerFoleyGain.gain.setTargetAtTime(targetGain, now, 0.045);
+  }
+
+  /**
+   * Tick mecânico ultra-seco de 22 ms estilo anel óptico/obturador ao passar em botões, nav e portais.
+   */
+  playOpticalHoverTick() {
+    this.foleyStats.hoverTicks += 1;
+    if (this.disposed || !this.ctx || !this.foleyBus || !this.isUnlocked || this.isMuted) return;
+    if (this.ctx.state !== 'running') return;
+
+    const nowMs = performance.now();
+    if (nowMs - this.lastHoverTickMs < 45) return;
+    this.lastHoverTickMs = nowMs;
+
+    const noiseBuf = this.ensureFoleyNoiseBuffer();
+    const now = this.ctx.currentTime;
+
+    if (noiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(3200, now);
+      bp.Q.setValueAtTime(2.8, now);
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(0.048, now + 0.002);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
+
+      src.connect(bp);
+      bp.connect(env);
+      env.connect(this.foleyBus);
+      src.start(now, Math.random() * 0.6, 0.03);
+      src.onended = () => {
+        try {
+          src.disconnect();
+          bp.disconnect();
+          env.disconnect();
+        } catch (_err) {}
+      };
+    }
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1800, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.018);
+
+    const oscGain = this.ctx.createGain();
+    oscGain.gain.setValueAtTime(0.0001, now);
+    oscGain.gain.linearRampToValueAtTime(0.024, now + 0.0015);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.021);
+
+    osc.connect(oscGain);
+    oscGain.connect(this.foleyBus);
+    osc.start(now);
+    osc.stop(now + 0.023);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        oscGain.disconnect();
+      } catch (_err) {}
+    };
+  }
+
+  /**
+   * Sub-bass curto e aveludado (60 -> 38 Hz em 220 ms) ao travar estação + Blood Ink atrás do título.
+   * @param {number | string} stationId
+   */
+  playStationImpact(stationId) {
+    if (this.lastImpactStationId === stationId) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastStationImpactMs < 450) return;
+
+    this.lastImpactStationId = stationId;
+    this.lastStationImpactMs = nowMs;
+    this.foleyStats.stationImpacts += 1;
+
+    if (this.disposed || !this.ctx || !this.foleyBus || !this.isUnlocked || this.isMuted) return;
+    if (this.ctx.state !== 'running') return;
+
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(60, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.22);
+
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.linearRampToValueAtTime(0.08, now + 0.012);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.225);
+
+    sub.connect(subGain);
+    subGain.connect(this.foleyBus);
+    sub.start(now);
+    sub.stop(now + 0.235);
+    sub.onended = () => {
+      try {
+        sub.disconnect();
+        subGain.disconnect();
+      } catch (_err) {}
+    };
+
+    const body = this.ctx.createOscillator();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(120, now);
+    body.frequency.exponentialRampToValueAtTime(65, now + 0.16);
+
+    const bodyLp = this.ctx.createBiquadFilter();
+    bodyLp.type = 'lowpass';
+    bodyLp.frequency.setValueAtTime(180, now);
+
+    const bodyGain = this.ctx.createGain();
+    bodyGain.gain.setValueAtTime(0.0001, now);
+    bodyGain.gain.linearRampToValueAtTime(0.018, now + 0.01);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+
+    body.connect(bodyLp);
+    bodyLp.connect(bodyGain);
+    bodyGain.connect(this.foleyBus);
+    body.start(now);
+    body.stop(now + 0.19);
+    body.onended = () => {
+      try {
+        body.disconnect();
+        bodyLp.disconnect();
+        bodyGain.disconnect();
+      } catch (_err) {}
+    };
+  }
+
+  /**
+   * Salto suave pelo botão SKIP PROLOGUE -> Etapa 2 sem cortes bruscos de áudio.
+   */
+  transitionToStage2() {
+    if (this.disposed) return;
+    this.stopShot6Dialogue();
+    this.stopBreath();
+    this.lastImpactStationId = null;
+
+    if (this.ctx && this.masterLowPass && !this.isMuted && this.isUnlocked) {
+      const now = this.ctx.currentTime;
+      this.masterLowPass.frequency.cancelScheduledValues(now);
+      this.masterLowPass.frequency.setValueAtTime(360, now);
+      this.lowPassHz = this.eq.masterLowpassOpenHz;
+      this.rampFrequency(this.masterLowPass, this.eq.masterLowpassOpenHz, 0.9);
+    }
+
+    this.updateTimelineState({
+      region: 'stage2',
+      stage2Progress: 1.0,
+      footerProgress: 0.0,
+    });
+  }
+
+  /**
    * Atualiza velocidade do scroll -> mapeada APENAS aos SFX ambientais [min .. max].
    * Nunca afeta músicas nem deep-breath / flip-page / voz.
    * @param {number} velocity
@@ -1090,14 +1373,26 @@ export class AudioEngine {
 
     if (!this.ctx || !this.isUnlocked) return;
     const audioNow = this.ctx.currentTime;
+    this.windModElapsed += safeDt;
 
     for (let i = 0; i < AMBIENT_TRACK_NAMES.length; i++) {
-      const track = this.tracks.get(AMBIENT_TRACK_NAMES[i]);
+      const trackName = AMBIENT_TRACK_NAMES[i];
+      const track = this.tracks.get(trackName);
       if (track && track.source) {
         const param = track.source.playbackRate;
         if (Math.abs(param.value - this.currentAmbientRate) > 0.003) {
           param.setTargetAtTime(this.currentAmbientRate, audioNow, 0.04);
         }
+      }
+      const lp = this.windLowPassFilters[trackName];
+      if (lp && track && track.desiredGain > 0.002) {
+        // Duas senoides de períodos primos lentos (7.3s e 11.9s) transformam o vento em leito orgânico contínuo
+        const mod =
+          0.5 +
+          0.32 * Math.sin((this.windModElapsed * Math.PI * 2) / 7.3 + (i === 1 ? 1.4 : 0)) +
+          0.18 * Math.sin((this.windModElapsed * Math.PI * 2) / 11.9);
+        const targetHz = 950 + clamp01(mod) * 1400;
+        lp.frequency.setTargetAtTime(targetHz, audioNow, 0.12);
       }
     }
   }
@@ -1145,6 +1440,7 @@ export class AudioEngine {
       region === 'trans-cloudDive' ||
       region === 'act2' ||
       region === 'trans-flameWipe' ||
+      region === 'trans-darkWipe' ||
       region === 'act3-shot5' ||
       region === 'trans-heatShrink'
     ) {
@@ -1234,7 +1530,7 @@ export class AudioEngine {
     let targetSubmersionGain = 1.0;
     const inkMinGain = this.inkMinMasterGain;
 
-    if (region === 'trans-cloudDive' || region === 'trans-flameWipe') {
+    if (region === 'trans-cloudDive' || region === 'trans-flameWipe' || region === 'trans-darkWipe') {
       const dive = Math.sin(transitionProgress * Math.PI);
       targetLowPassHz =
         this.eq.masterLowpassOpenHz *
@@ -1311,6 +1607,7 @@ export class AudioEngine {
       ambientPlaybackRate: Number(this.currentAmbientRate.toFixed(3)),
       stage2MusicEnabled: this.stage2MusicEnabled,
       activeLoopSources,
+      foleyStats: { ...this.foleyStats, lastImpactStationId: this.lastImpactStationId },
       tracks,
     };
   }
@@ -1397,19 +1694,55 @@ export class AudioEngine {
       track.buffer = null;
     }
 
-    [this.musicBus, this.sfxAmbientBus, this.sfxSyncBus, this.masterLowPass, this.masterGain].forEach(
-      (node) => {
-        if (node) {
-          try {
-            node.disconnect();
-          } catch (_err) {}
-        }
+    if (this.daggerFoleySource) {
+      try {
+        this.daggerFoleySource.stop();
+      } catch (_err) {}
+      try {
+        this.daggerFoleySource.disconnect();
+      } catch (_err) {}
+      this.daggerFoleySource = null;
+    }
+    [this.daggerFoleyFilter, this.daggerFoleyGain].forEach((node) => {
+      if (node) {
+        try {
+          node.disconnect();
+        } catch (_err) {}
       }
-    );
+    });
+    this.daggerFoleyFilter = null;
+    this.daggerFoleyGain = null;
+    this.foleyNoiseBuffer = null;
+
+    Object.keys(this.windLowPassFilters).forEach((k) => {
+      const f = this.windLowPassFilters[k];
+      if (f) {
+        try {
+          f.disconnect();
+        } catch (_err) {}
+        this.windLowPassFilters[k] = null;
+      }
+    });
+
+    [
+      this.musicBus,
+      this.sfxAmbientBus,
+      this.sfxSyncBus,
+      this.foleyBus,
+      this.masterLowPass,
+      this.masterGain,
+    ].forEach((node) => {
+      if (node) {
+        try {
+          node.disconnect();
+        } catch (_err) {}
+      }
+    });
 
     this.musicBus = null;
     this.sfxAmbientBus = null;
     this.sfxSyncBus = null;
+    this.foleyBus = null;
     this.masterLowPass = null;
     this.masterGain = null;
 

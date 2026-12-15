@@ -8,8 +8,11 @@ export const SITE_CONFIG = Object.freeze({
   authorName: 'JOÃO SENS',
   liveUrl: 'https://portfolio-joaosens.vercel.app',
 
-  // PLACEHOLDER: substitua pelo seu e-mail comercial definitivo se desejar outro endereço
-  email: 'joaoeduardo.analytics@gmail.com',
+  // Ajuste caso o domínio comercial final varie
+  email: 'joao@senslabs.dev',
+
+  // PLACEHOLDER: informe DDI + DDD + número (ex: 5541999999999) para o link direto de WhatsApp
+  whatsappNumber: '5500000000000',
 
   githubUrl: 'https://github.com/joaosens',
 

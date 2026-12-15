@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-8';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-9';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -76,6 +76,7 @@ const ATMOSPHERE_FRAG = /* glsl */ `
   uniform vec2 uCrimsonFocus;
   uniform vec2 uSecondaryFocus;
   uniform float uHorizonStrength;
+  uniform float uAtmosphereIntensity;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(127.1, 311.7));
@@ -141,7 +142,7 @@ const ATMOSPHERE_FRAG = /* glsl */ `
     vec3 fogTint = mix(crimsonDark, crimsonGlow, smoothstep(0.15, 0.75, cloudEnergy));
     fogTint = mix(fogTint, crimsonEdge, smoothstep(0.68, 1.25, cloudEnergy) * 0.55);
 
-    col += fogTint * cloudEnergy * 0.78;
+    col += fogTint * cloudEnergy * 0.78 * uAtmosphereIntensity;
 
     // Silhueta escura orgânica na borda inferior com rim carmesim
     float ridgeN = noise(vec2(vUv.x * 5.5 + 1.2, 0.35)) * 0.052 +
@@ -149,8 +150,8 @@ const ATMOSPHERE_FRAG = /* glsl */ `
     float ridgeY = 0.055 + ridgeN;
     float terrainMask = 1.0 - smoothstep(ridgeY - 0.012, ridgeY + 0.012, vUv.y);
     float ridgeRim = exp(-abs(vUv.y - ridgeY) * 95.0) * (0.4 + 0.6 * uHorizonStrength);
-    col = mix(col, vec3(0.012, 0.008, 0.010), terrainMask * 0.92);
-    col += crimsonEdge * ridgeRim * 0.36;
+    col = mix(col, vec3(0.012, 0.008, 0.010), terrainMask * 0.92 * min(1.0, uAtmosphereIntensity * 1.3));
+    col += crimsonEdge * ridgeRim * 0.36 * uAtmosphereIntensity;
 
     // Vinheta cinematográfica + grão 35mm (~0.025)
     float vigDist = length((vUv - 0.5) * vec2(1.08, 1.16));
@@ -293,15 +294,18 @@ const BLOOD_INK_FRAG = /* glsl */ `
 
 export class Stage2Experience {
   /**
-   * @param {{ env?: Record<string, any> }} [opts]
+   * @param {{ env?: Record<string, any>, audioEngine?: any, portalVisuals?: any }} [opts]
    */
-  constructor({ env = DEFAULT_ENV } = {}) {
+  constructor({ env = DEFAULT_ENV, audioEngine = null, portalVisuals = null } = {}) {
     this.env = env;
+    this.audio = audioEngine;
+    this.portalVisuals = portalVisuals;
 
     this.sectionEl = document.getElementById('stage2-section');
     this.canvasEl = /** @type {HTMLCanvasElement | null} */ (document.getElementById('stage2-webgl'));
     this.hitboxEl = document.getElementById('stage2-dagger-hitbox');
     this.footerEl = document.getElementById('stage2-footer');
+    this.chapterBtns = Array.from(document.querySelectorAll('#stage2-chapter-nav [data-chapter]'));
     this.frameEls = {
       1: document.getElementById('stage2-f1'),
       2: document.getElementById('stage2-f2'),
@@ -360,6 +364,12 @@ export class Stage2Experience {
     /** @type {THREE.PointLight | null} */
     this.crimsonAccentLight = null;
     this.crimsonAccentTargetX = 0;
+    /** @type {THREE.SpotLight | null} */
+    this.daggerRimLight = null;
+    /** @type {THREE.Object3D | null} */
+    this.daggerRimTarget = null;
+    /** @type {THREE.PointLight | null} */
+    this.daggerGripFill = null;
 
     // Trilho triplo coordenado
     /** @type {THREE.CatmullRomCurve3 | null} */
@@ -436,6 +446,7 @@ export class Stage2Experience {
     this._crimsonFocus = new THREE.Vector2(0.56, 0.28);
     this._secondaryFocus = new THREE.Vector2(0.50, 0.14);
     this._horizonStrength = 1.25;
+    this._atmosphereIntensity = 1.0;
 
     this._dummyMatrix = new THREE.Matrix4();
     this._dummyPos = new THREE.Vector3();
@@ -559,31 +570,32 @@ export class Stage2Experience {
       ndcToWorld(FRAME_Y[1], 0.52, 0.24, 13.0),
       ndcToWorld(FRAME_Y[1], 1.12, 0.15, 21.0),
 
-      // 5 — Transição 1 -> 2: Arco largo ao fundo
-      ndcToWorld((FRAME_Y[1] + FRAME_Y[2]) * 0.5, 0.62, 0.0, 20.0),
+      // 5..6 — Transição 1 -> 2: Arco visível em aço forjado varrendo o mergulho (zero frame preto)
+      ndcToWorld(-5.5, 0.56, 0.12, 10.6),
+      ndcToWorld((FRAME_Y[1] + FRAME_Y[2]) * 0.5, 0.42, 0.08, 11.2),
 
-      // 6..10 — Frame 2 (Y = -18): Topo-centro-esq -> cima Portal 01 -> borda direita -> sai além base-dir
+      // 7..11 — Frame 2 (Y = -18): Topo-centro-esq -> cima Portal 01 -> borda direita -> sai além base-dir
       ndcToWorld(FRAME_Y[2], -0.18, 0.92, 14.0),
       ndcToWorld(FRAME_Y[2], 0.45, 0.86, 8.8),
       ndcToWorld(FRAME_Y[2], 0.88, 0.14, 5.6),
       ndcToWorld(FRAME_Y[2], 0.78, -0.75, 4.5),
       ndcToWorld(FRAME_Y[2], 0.30, -1.16, 5.4),
 
-      // 11 — Transição 2 -> 3 (Under-Dive)
+      // 12 — Transição 2 -> 3 (Under-Dive)
       ndcToWorld((FRAME_Y[2] + FRAME_Y[3]) * 0.5, -0.18, 0.0, 16.5),
 
-      // 12..17 — Frame 3 (Y = -36): Topo-esq fundo -> borda esquerda -> varre rodapé até sair base-dir
-      ndcToWorld(FRAME_Y[3], -0.28, 0.94, 14.0),
-      ndcToWorld(FRAME_Y[3], -0.82, 0.56, 7.2),
-      ndcToWorld(FRAME_Y[3], -0.86, 0.0, 5.5),
-      ndcToWorld(FRAME_Y[3], -0.45, -0.82, 4.4),
-      ndcToWorld(FRAME_Y[3], 0.35, -0.86, 4.6),
-      ndcToWorld(FRAME_Y[3], 1.15, -1.12, 7.2),
+      // 13..18 — Frame 3 (Y = -36): Abraça margem extrema esquerda e rodapé sem cruzar o texto ORCAEXATO
+      ndcToWorld(FRAME_Y[3], -0.34, 0.96, 15.0),
+      ndcToWorld(FRAME_Y[3], -0.92, 0.64, 7.8),
+      ndcToWorld(FRAME_Y[3], -0.98, -0.08, 6.2),
+      ndcToWorld(FRAME_Y[3], -0.86, -0.88, 5.2),
+      ndcToWorld(FRAME_Y[3], 0.22, -0.92, 5.0),
+      ndcToWorld(FRAME_Y[3], 1.14, -1.14, 7.2),
 
-      // 18 — Transição 3 -> 4 (Corkscrew na névoa)
+      // 19 — Transição 3 -> 4 (Corkscrew na névoa)
       ndcToWorld((FRAME_Y[3] + FRAME_Y[4]) * 0.5, 0.55, 0.0, 19.0),
 
-      // 19..24 — Frame 4 (Y = -54): Arco monumental direita -> base-direita -> mergulho visível fundo esq
+      // 20..25 — Frame 4 (Y = -54): Arco monumental direita -> base-direita -> mergulho visível fundo esq
       ndcToWorld(FRAME_Y[4], -0.14, 0.94, 14.0),
       ndcToWorld(FRAME_Y[4], 0.58, 0.76, 7.4),
       ndcToWorld(FRAME_Y[4], 0.80, -0.25, 4.6),
@@ -591,10 +603,10 @@ export class Stage2Experience {
       ndcToWorld(FRAME_Y[4], -0.65, -0.72, 18.0),
       ndcToWorld(FRAME_Y[4], -1.14, -0.88, 20.5),
 
-      // 25 — Transição 4 -> 5: Cauda profunda arqueia acima do Frame 5 na névoa até o topo-direito
+      // 26 — Transição 4 -> 5: Cauda profunda arqueia acima do Frame 5 na névoa até o topo-direito
       ndcToWorld(-60.5, 0.55, 0.0, 22.0),
 
-      // 26..30 — Frame 5 (Y = -72): Entra na névoa topo-direita -> rasga diagonal até explode além base-esquerda
+      // 27..31 — Frame 5 (Y = -72): Entra na névoa topo-direita -> rasga diagonal até explode além base-esquerda
       ndcToWorld(FRAME_Y[5], 1.04, 0.88, 21.5),
       ndcToWorld(FRAME_Y[5], 0.42, 0.34, 12.5),
       ndcToWorld(FRAME_Y[5], -0.08, -0.10, 7.2),
@@ -611,9 +623,9 @@ export class Stage2Experience {
     const totalChord = Math.max(1e-4, cumChord[cumChord.length - 1]);
     this.frameChainEnds = {
       1: cumChord[4] / totalChord,
-      2: cumChord[10] / totalChord,
-      3: cumChord[17] / totalChord,
-      4: cumChord[24] / totalChord,
+      2: cumChord[11] / totalChord,
+      3: cumChord[18] / totalChord,
+      4: cumChord[25] / totalChord,
       5: 1.0,
     };
   }
@@ -654,6 +666,7 @@ export class Stage2Experience {
         uCrimsonFocus: { value: this._crimsonFocus.clone() },
         uSecondaryFocus: { value: this._secondaryFocus.clone() },
         uHorizonStrength: { value: this._horizonStrength },
+        uAtmosphereIntensity: { value: this._atmosphereIntensity },
       },
     });
     const bgMesh = new THREE.Mesh(bgGeo, bgMat);
@@ -714,6 +727,21 @@ export class Stage2Experience {
     crimsonAccentLight.position.set(-4.0, -3.0, -3.5);
     lightRig.add(crimsonAccentLight);
     this.crimsonAccentLight = crimsonAccentLight;
+
+    // Rim Light dedicada da Adaga (#E8F1FF foco fechado no chanfro) + preenchimento carmesim no cabo de couro
+    const daggerRimTarget = new THREE.Object3D();
+    scene3d.add(daggerRimTarget);
+    const daggerRimLight = new THREE.SpotLight(0xe8f1ff, 68, 28, Math.PI / 7, 0.42, 1.3);
+    daggerRimLight.target = daggerRimTarget;
+    daggerRimLight.visible = false;
+    scene3d.add(daggerRimLight);
+    this.daggerRimTarget = daggerRimTarget;
+    this.daggerRimLight = daggerRimLight;
+
+    const daggerGripFill = new THREE.PointLight(0xa8131b, 20, 14, 1.4);
+    daggerGripFill.visible = false;
+    scene3d.add(daggerGripFill);
+    this.daggerGripFill = daggerGripFill;
 
     // Pass 3: Cena ortográfica para planos GLSL Blood Ink
     this.inkScene = new THREE.Scene();
@@ -806,11 +834,15 @@ export class Stage2Experience {
       );
       if (mat) {
         if ('color' in mat && mat.color) {
-          mat.color.set('#383c44');
+          mat.color.set('#484e57');
         }
-        if ('metalness' in mat) mat.metalness = 0.90;
-        if ('roughness' in mat) mat.roughness = 0.36;
-        if ('envMapIntensity' in mat) mat.envMapIntensity = 1.55;
+        if ('metalness' in mat) mat.metalness = 0.9;
+        if ('roughness' in mat) mat.roughness = 0.46;
+        if ('envMapIntensity' in mat) mat.envMapIntensity = 1.25;
+        if ('normalMap' in mat && mat.normalMap && mat.normalScale) {
+          mat.normalScale.set(1.8, 1.8);
+        }
+        mat.needsUpdate = true;
       }
 
       const curve = this.chainCurve;
@@ -1012,6 +1044,23 @@ export class Stage2Experience {
     }
   }
 
+  renderCurrentFrame() {
+    if (this.disposed || !this.renderer || !this.scene3d || !this.camera3d) return;
+    this.renderer.info.reset();
+    this.renderer.clear();
+    if (this.bgScene && this.bgCamera) {
+      this.renderer.render(this.bgScene, this.bgCamera);
+      this.renderer.clearDepth();
+    }
+    if (this.footerProgress < 0.96) {
+      this.renderer.render(this.scene3d, this.camera3d);
+      if (this.inkScene && this.inkCamera) {
+        this.renderer.clearDepth();
+        this.renderer.render(this.inkScene, this.inkCamera);
+      }
+    }
+  }
+
   /**
    * @param {boolean} isVis
    */
@@ -1023,9 +1072,31 @@ export class Stage2Experience {
       this.sectionEl.style.visibility = isVis ? 'visible' : 'hidden';
       this.sectionEl.style.opacity = isVis ? '1' : '0';
     }
-    if (!isVis && this.hitboxEl) {
-      this.hitboxEl.classList.remove('is-active');
+    if (!isVis) {
+      this.audio?.updateDaggerDragFoley?.(0);
+      if (this.hitboxEl) {
+        this.hitboxEl.classList.remove('is-active');
+      }
+      return;
     }
+
+    // Sincroniza câmera imediatamente ao abrir e renderiza frame 0 síncrono (elimina blackout de entrada)
+    if (this.cameraPosCurve && this.cameraTargetCurve && this.camera3d) {
+      const view = this.getResponsiveView();
+      this.cameraPosCurve.getPoint(this.camTargetRailU, this.camPosDamped);
+      this.cameraTargetCurve.getPoint(this.camTargetRailU, this.camLookDamped);
+      this.camPosDamped.z += view.camZ - CAM_BASE_Z;
+      this.camFovDamped = view.fovBase;
+      this.camBankDamped = 0;
+      this.camera3d.position.copy(this.camPosDamped);
+      this.camera3d.lookAt(this.camLookDamped);
+      this.camera3d.fov = this.camFovDamped;
+      this.camera3d.updateProjectionMatrix();
+      if (this.lightRig) {
+        this.lightRig.position.y = this.camera3d.position.y;
+      }
+    }
+    this.renderCurrentFrame();
   }
 
   /**
@@ -1066,42 +1137,44 @@ export class Stage2Experience {
     let accentX = -1.2;
 
     const U = this.frameChainEnds;
-    const footerP = smoothstep(0.90, 0.975, p);
+    const f5Out = smoothstep(0.855, 0.905, p);
+    const footerP = smoothstep(0.922, 0.978, p);
     this.footerProgress = footerP;
+    this._atmosphereIntensity = lerp(1.0, 0.32, footerP);
 
-    if (p < 0.13) {
-      // Frame 1: Entrance (0.00 -> 0.13)
-      const t = clamp01(p / 0.13);
+    if (p < 0.145) {
+      // Frame 1: Entrance (0.00 -> 0.145) — sem frame preto de entrada ou saída
+      const t = clamp01(p / 0.145);
       this.activeFrame = 1;
       camRailU = 0.0;
-      chainFrac = lerp(0.05, U[1], easeOutPower3(t));
-      frameOpacities[1] = smoothstep(0.02, 0.20, t) * (1 - smoothstep(0.84, 1.0, t));
-      f1Ink = smoothstep(0.04, 0.24, t) * (1 - smoothstep(0.84, 1.0, t));
+      chainFrac = lerp(0.11, U[1], easeOutPower3(t));
+      frameOpacities[1] = smoothstep(0.0, 0.08, t) * (1 - smoothstep(0.86, 1.0, t));
+      f1Ink = smoothstep(0.0, 0.12, t) * (1 - smoothstep(0.86, 1.0, t));
       fX = 0.56;
       fY = 0.28;
       sX = 0.50;
       sY = 0.14;
       horizonStrength = 1.25;
       accentX = -1.2;
-    } else if (p < 0.20) {
-      // Voo 1 -> 2
-      const t = (p - 0.13) / 0.07;
+    } else if (p < 0.215) {
+      // Voo 1 -> 2 (corrente forjada próxima + horizonte luminoso contínuo: zero blackout)
+      const t = (p - 0.145) / 0.07;
       const e = easeInOutPower2(t);
       this.activeFrame = 2;
       camRailU = lerp(0.0, 0.25, e);
       flightFactor = Math.sin(t * Math.PI);
       bankSign = 1;
       chainFrac = lerp(U[1], U[2], t);
-      frameOpacities[2] = smoothstep(0.60, 1.0, t);
+      frameOpacities[2] = smoothstep(0.28, 0.82, t);
       fX = lerp(0.56, 0.62, e);
       fY = lerp(0.28, 0.44, e);
       sX = lerp(0.50, 0.24, e);
       sY = lerp(0.14, 0.46, e);
-      horizonStrength = lerp(1.25, 0.85, e);
+      horizonStrength = lerp(1.25, 0.98, e);
       accentX = lerp(-1.2, -3.9, e);
-    } else if (p < 0.41) {
-      // Frame 2 (Estação 01 Travada — Pin / Dwell): Adaga Esq | Portal 01 + Blood Ink Dir
-      const s = clamp01((p - 0.20) / 0.21);
+    } else if (p < 0.415) {
+      // Frame 2 (Estação 01 Travada — DOCCERTO): Adaga Esq | Portal 01 + Blood Ink Dir
+      const s = clamp01((p - 0.215) / 0.20);
       this.activeFrame = 2;
       this.pinned = true;
       camRailU = 0.25;
@@ -1110,36 +1183,36 @@ export class Stage2Experience {
 
       showDagger = true;
       daggerSide = 'left';
-      daggerReveal = smoothstep(0.0, 0.24, s) * (1 - smoothstep(0.88, 1.0, s));
-      f2Stage.showcase = smoothstep(0.12, 0.36, s);
-      f2Stage.editorial = smoothstep(0.20, 0.44, s);
-      f2Stage.ink = smoothstep(0.24, 0.50, s);
+      daggerReveal = smoothstep(0.0, 0.20, s) * (1 - smoothstep(0.88, 1.0, s));
+      f2Stage.showcase = smoothstep(0.06, 0.24, s);
+      f2Stage.editorial = smoothstep(0.08, 0.26, s);
+      f2Stage.ink = smoothstep(0.12, 0.32, s);
 
       fX = 0.62;
       fY = 0.44;
       sX = 0.24;
       sY = 0.46;
-      horizonStrength = 0.85;
+      horizonStrength = 0.92;
       accentX = -3.9;
-    } else if (p < 0.48) {
+    } else if (p < 0.485) {
       // Voo 2 -> 3 (Under-Dive)
-      const t = (p - 0.41) / 0.07;
+      const t = (p - 0.415) / 0.07;
       const e = easeInOutPower2(t);
       this.activeFrame = 3;
       camRailU = lerp(0.25, 0.50, e);
       flightFactor = Math.sin(t * Math.PI);
       bankSign = -1;
       chainFrac = lerp(Math.min(U[3], U[2] + 0.03), U[3], t);
-      frameOpacities[3] = smoothstep(0.60, 1.0, t);
+      frameOpacities[3] = smoothstep(0.45, 0.95, t);
       fX = 0.36;
       fY = 0.44;
       sX = lerp(0.24, 0.76, e);
       sY = lerp(0.46, 0.48, e);
-      horizonStrength = 0.85;
+      horizonStrength = 0.9;
       accentX = lerp(-3.9, 3.9, e);
-    } else if (p < 0.68) {
-      // Frame 3 (Estação 02 Travada — Invertida): Portal 02 + Blood Ink Esq | Adaga Dir
-      const s = clamp01((p - 0.48) / 0.20);
+    } else if (p < 0.685) {
+      // Frame 3 (Estação 02 Travada — ORCAEXATO): Portal 02 + Blood Ink Esq | Adaga Dir (+10% Y)
+      const s = clamp01((p - 0.485) / 0.20);
       this.activeFrame = 3;
       this.pinned = true;
       camRailU = 0.50;
@@ -1148,20 +1221,20 @@ export class Stage2Experience {
 
       showDagger = true;
       daggerSide = 'right';
-      daggerReveal = smoothstep(0.0, 0.24, s) * (1 - smoothstep(0.88, 1.0, s));
-      f3Stage.showcase = smoothstep(0.12, 0.36, s);
-      f3Stage.editorial = smoothstep(0.20, 0.44, s);
-      f3Stage.ink = smoothstep(0.24, 0.50, s);
+      daggerReveal = smoothstep(0.0, 0.20, s) * (1 - smoothstep(0.88, 1.0, s));
+      f3Stage.showcase = smoothstep(0.06, 0.24, s);
+      f3Stage.editorial = smoothstep(0.08, 0.26, s);
+      f3Stage.ink = smoothstep(0.12, 0.32, s);
 
       fX = 0.36;
       fY = 0.44;
       sX = 0.76;
       sY = 0.48;
-      horizonStrength = 0.85;
+      horizonStrength = 0.88;
       accentX = 3.9;
     } else if (p < 0.79) {
-      // Voo 3 -> 4 (Corkscrew) + Frame 4 (Estação 03 — Soft Dwell)
-      const t = clamp01((p - 0.68) / 0.11);
+      // Voo 3 -> 4 (Corkscrew) + Frame 4 (Estação 03 — GLOSAZERO / RECUPERASIMPLES)
+      const t = clamp01((p - 0.685) / 0.105);
       this.activeFrame = 4;
       const moveFrac = smoothstep(0.0, 0.38, t);
       const e = easeInOutPower2(moveFrac);
@@ -1181,7 +1254,7 @@ export class Stage2Experience {
       horizonStrength = 0.9;
       accentX = lerp(3.9, 1.8, e);
     } else {
-      // Voo 4 -> 5 + Frame 5 (Finale Diagonal: 0.79..0.90) + Saída suave para o Footer (0.90..1.00)
+      // Voo 4 -> 5 + Frame 5 (0.79..0.905) -> respiro limpo -> Footer (0.922..0.978)
       const t = clamp01((p - 0.79) / 0.11);
       this.activeFrame = 5;
       const moveFrac = smoothstep(0.0, 0.40, t);
@@ -1190,10 +1263,10 @@ export class Stage2Experience {
       flightFactor = Math.sin(moveFrac * Math.PI);
       bankSign = -0.85;
       chainFrac = lerp(U[4], U[5], easeOutPower3(smoothstep(0.0, 0.68, t)));
-      frameOpacities[5] = smoothstep(0.20, 0.42, t) * (1 - smoothstep(0.895, 0.945, p));
-      f5Stage.showcase = smoothstep(0.18, 0.46, t);
-      f5Stage.editorial = smoothstep(0.24, 0.52, t);
-      f5Stage.ink = smoothstep(0.26, 0.56, t);
+      frameOpacities[5] = smoothstep(0.20, 0.42, t) * (1 - f5Out);
+      f5Stage.showcase = smoothstep(0.18, 0.46, t) * (1 - f5Out);
+      f5Stage.editorial = smoothstep(0.24, 0.52, t) * (1 - f5Out);
+      f5Stage.ink = smoothstep(0.26, 0.56, t) * (1 - f5Out);
 
       fX = lerp(0.32, 0.64, e);
       fY = lerp(0.56, 0.28, e);
@@ -1220,12 +1293,14 @@ export class Stage2Experience {
       this.bgMat.uniforms.uCrimsonFocus.value.copy(this._crimsonFocus);
       this.bgMat.uniforms.uSecondaryFocus.value.copy(this._secondaryFocus);
       this.bgMat.uniforms.uHorizonStrength.value = horizonStrength;
+      this.bgMat.uniforms.uAtmosphereIntensity.value = this._atmosphereIntensity;
     }
 
     this.exactLinks = clamp(chainFrac, 0, 1) * this.totalLinks;
     this.revealedLinks = Math.min(this.totalLinks, Math.ceil(this.exactLinks));
     if (this.chainMesh) {
       this.chainMesh.count = this.revealedLinks;
+      this.chainMesh.visible = this.revealedLinks > 0 && footerP < 0.85;
     }
     this.applyDynamicChainPose();
 
@@ -1245,11 +1320,27 @@ export class Stage2Experience {
     this.inkProgressByFrame[4] = f4Stage.ink;
     this.inkProgressByFrame[5] = f5Stage.ink;
 
+    // Dispara sub-bass Foley de estação quando o Blood Ink entra atrás do título
+    const activeInk = this.inkProgressByFrame[this.activeFrame] || 0;
+    if (this.visible && activeInk >= 0.2 && footerP < 0.2) {
+      this.audio?.playStationImpact?.(this.activeFrame);
+    }
+
     this.applyFrameDomState(1, frameOpacities[1], null);
     this.applyFrameDomState(2, frameOpacities[2], f2Stage);
     this.applyFrameDomState(3, frameOpacities[3], f3Stage);
     this.applyFrameDomState(4, frameOpacities[4], f4Stage);
     this.applyFrameDomState(5, frameOpacities[5], f5Stage);
+    if (this.frameEls[5]) {
+      this.frameEls[5].style.transform = `translate3d(0, ${(-f5Out * 42).toFixed(1)}px, 0)`;
+    }
+
+    // Atualiza indicador vertical de capítulo (01..05) na lateral direita
+    for (let i = 0; i < this.chapterBtns.length; i++) {
+      const btn = this.chapterBtns[i];
+      const ch = Number(btn.getAttribute('data-chapter'));
+      btn.classList.toggle('is-active', footerP < 0.5 && ch === this.activeFrame);
+    }
 
     if (this.footerEl) {
       const fVis = footerP > 0.01;
@@ -1329,21 +1420,36 @@ export class Stage2Experience {
     const rev = this.daggerProgress;
     if (rev <= 0.01) {
       this.daggerPivot.visible = false;
+      if (this.daggerRimLight) this.daggerRimLight.visible = false;
+      if (this.daggerGripFill) this.daggerGripFill.visible = false;
       return;
     }
 
     this.daggerPivot.visible = true;
     const isPortrait = window.innerWidth <= 768 || window.innerHeight > window.innerWidth;
-    const targetX = isPortrait ? 0 : this.daggerSide === 'left' ? -4.05 : 4.05;
-    const targetY = (isPortrait ? camY + 2.35 : camY - 0.30) - (1 - rev) * 1.25;
+    const isLeft = this.daggerSide === 'left';
+    const targetX = isPortrait ? 0 : isLeft ? -4.05 : 4.05;
+    // No Frame 3 (Adaga à direita), eleva +10% da altura do enquadramento para folga acima da corrente inferior e [DRAG TO ROTATE]
+    const frame3Lift = !isLeft ? (isPortrait ? 0.85 : 0.98) : 0;
+    const targetY = (isPortrait ? camY + 2.35 : camY - 0.3) + frame3Lift - (1 - rev) * 1.25;
     const targetZ = lerp(-2.2, isPortrait ? 1.0 : 1.6, rev);
     this.daggerPivot.position.set(targetX, targetY, targetZ);
 
-    this.daggerBaseRotZ = this.daggerSide === 'left' ? 2.58 : -2.58;
-    this.daggerBaseRotY = this.daggerSide === 'left' ? 0.36 : -0.36;
+    this.daggerBaseRotZ = isLeft ? 2.58 : -2.58;
+    this.daggerBaseRotY = isLeft ? 0.36 : -0.36;
 
     const s = (isPortrait ? 0.56 : 1.0) * lerp(0.76, 1.0, rev);
     this.daggerPivot.scale.setScalar(s);
+
+    if (this.daggerRimLight && this.daggerRimTarget) {
+      this.daggerRimLight.visible = true;
+      this.daggerRimTarget.position.set(targetX, targetY - 0.2, targetZ);
+      this.daggerRimLight.position.set(targetX + (isLeft ? -2.4 : 2.4), targetY + 3.8, targetZ - 3.2);
+    }
+    if (this.daggerGripFill) {
+      this.daggerGripFill.visible = true;
+      this.daggerGripFill.position.set(targetX + (isLeft ? 1.5 : -1.5), targetY - 1.8, targetZ + 1.8);
+    }
   }
 
   /**
@@ -1481,7 +1587,6 @@ export class Stage2Experience {
     if (
       this.disposed ||
       !this.visible ||
-      this.footerProgress >= 0.99 ||
       !this.renderer ||
       !this.scene3d ||
       !this.camera3d
@@ -1497,6 +1602,19 @@ export class Stage2Experience {
     if (this.bgMat) {
       this.bgMat.uniforms.uTime.value = this.elapsedTime;
     }
+
+    // No Footer (>= 0.96), renderiza apenas Pass 1 (névoa obsidiana/carmesim a ~32% de intensidade, zero Pass 2/3)
+    if (this.footerProgress >= 0.96) {
+      this.audio?.updateDaggerDragFoley?.(0);
+      this.renderer.info.reset();
+      this.renderer.clear();
+      if (this.bgScene && this.bgCamera) {
+        this.renderer.render(this.bgScene, this.bgCamera);
+      }
+      return;
+    }
+
+    this.portalVisuals?.tick?.(safeDt, true);
 
     // 1. Damping do trilho triplo da câmera + adaptação portrait + micro-parallax + banking ±2.5° + respiração de FOV
     if (this.cameraPosCurve && this.cameraTargetCurve) {
@@ -1539,8 +1657,9 @@ export class Stage2Experience {
       this.applyDynamicChainPose();
     }
 
-    // 3. Adaga 3D interativa com drag, inércia/damping e respiração
+    // 3. Adaga 3D interativa com drag, inércia/damping, respiração e Foley metálico Web Audio
     this.updateDaggerPlacement(this.camera3d.position.y);
+    let daggerAngularSpeed = 0;
     if (this.daggerPivot && this.daggerPivot.visible) {
       const d = this.daggerInteraction;
       if (!d.dragging) {
@@ -1550,6 +1669,7 @@ export class Stage2Experience {
         d.velY *= damp;
         d.velX *= damp;
       }
+      daggerAngularSpeed = Math.hypot(d.velX, d.velY);
 
       const idleBreathY = Math.sin(this.elapsedTime * 1.1) * 0.06;
       const idleTiltZ = Math.sin(this.elapsedTime * 0.75) * 0.035;
@@ -1559,20 +1679,10 @@ export class Stage2Experience {
         this.daggerBaseRotZ + idleTiltZ
       );
     }
+    this.audio?.updateDaggerDragFoley?.(daggerAngularSpeed);
 
     this.syncInkPlanes(safeDt);
-
-    this.renderer.info.reset();
-    this.renderer.clear();
-    if (this.bgScene && this.bgCamera) {
-      this.renderer.render(this.bgScene, this.bgCamera);
-      this.renderer.clearDepth();
-    }
-    this.renderer.render(this.scene3d, this.camera3d);
-    if (this.inkScene && this.inkCamera) {
-      this.renderer.clearDepth();
-      this.renderer.render(this.inkScene, this.inkCamera);
-    }
+    this.renderCurrentFrame();
   }
 
   resize() {
@@ -1633,6 +1743,14 @@ export class Stage2Experience {
       daggerVisible: Boolean(this.daggerPivot?.visible),
       daggerSide: this.daggerSide,
       daggerRotY: Number(this.daggerInteraction.rotY.toFixed(3)),
+      atmosphereIntensity: Number(this._atmosphereIntensity.toFixed(2)),
+      chainPbr: {
+        color: '#484e57',
+        metalness: 0.9,
+        roughness: 0.46,
+        normalScale: 1.8,
+        envMapIntensity: 1.25,
+      },
       activeInkPlanes,
       texturesLoaded: this.texturesLoaded,
       drawCalls: this.renderer ? this.renderer.info.render.calls : 0,
@@ -1669,6 +1787,9 @@ export class Stage2Experience {
     this.masksTexB?.dispose();
     this.envMapTex?.dispose();
     this.pmremGen?.dispose();
+    this.portalVisuals?.dispose?.();
+    this.daggerRimLight?.dispose?.();
+    this.daggerGripFill?.dispose?.();
 
     this.scene3d?.traverse((obj) => {
       if (/** @type {any} */ (obj).isMesh) {
