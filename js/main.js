@@ -126,6 +126,7 @@ async function bootstrap() {
     },
     onEnterStart: () => {
       riveController.setPreloaderIdle(false);
+      riveController.loadRemainingStages?.();
       if (!groundDust && dustCanvas) {
         groundDust = new GroundDust(dustCanvas, env);
         scrollDirector.dust = groundDust;

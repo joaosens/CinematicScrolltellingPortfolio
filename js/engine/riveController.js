@@ -224,8 +224,26 @@ export class RiveController {
     sceneEls.forEach((el) => el.classList.toggle('is-active', el.id === 'scene-act1'));
   }
 
-  waitForWarmup(_entry) {
-    return Promise.resolve();
+  waitForWarmup(entry) {
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const check = () => {
+        if ((entry.virtualTime >= 4.0 && entry.realPlayMs >= 700) || performance.now() - start >= 2600) {
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              entry.warmedUp = true;
+              if (entry.stage) {
+                entry.stage.dataset.riveReady = 'true';
+              }
+              resolve();
+            })
+          );
+          return;
+        }
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    });
   }
 
   mountStage(stage, RiveLib) {
@@ -233,6 +251,7 @@ export class RiveController {
       return Promise.resolve(null);
     }
     this._mountedStages.add(stage);
+    stage.dataset.riveReady = 'false';
 
     return new Promise((resolve) => {
       const canvas = stage.querySelector('canvas');
@@ -259,6 +278,7 @@ export class RiveController {
         isShot5Char,
         instance: null,
         loaded: false,
+        warmedUp: false,
         virtualTime: 0,
         animClockSec: 0,
         realPlayMs: 0,
@@ -286,7 +306,7 @@ export class RiveController {
             if (typeof riveInstance.advanceAndReportChanges === 'function') {
               const origAdvance = riveInstance.advanceAndReportChanges.bind(riveInstance);
               riveInstance.advanceAndReportChanges = (elapsedTime, time) => {
-                const readyToPause = entry.virtualTime >= 3.6 && entry.realPlayMs >= 700;
+                const readyToPause = entry.warmedUp === true && entry.virtualTime >= 4.0;
                 // Shot-5 mantém cadência natural 1.0x após warmup para sincronia milimétrica com deep-breath.mp3
                 const mult =
                   this.isWarmingUp || !readyToPause
@@ -319,8 +339,8 @@ export class RiveController {
                 }
                 if (
                   !this.isWarmingUp &&
-                  entry.virtualTime >= 3.6 &&
-                  entry.realPlayMs >= 700 &&
+                  entry.warmedUp === true &&
+                  entry.virtualTime >= 4.0 &&
                   !entry.isPaused &&
                   (this.idleBehindPreloader || (entry.sceneId && !this.activeSceneIds.has(entry.sceneId)))
                 ) {
@@ -365,7 +385,7 @@ export class RiveController {
       const entry = this.entries[i];
       if (!entry.loaded || !entry.instance) continue;
 
-      const readyToPause = entry.virtualTime >= 3.6 && entry.realPlayMs >= 700;
+      const readyToPause = entry.warmedUp === true && entry.virtualTime >= 4.0;
       const shouldPlay =
         !readyToPause ||
         (!this.idleBehindPreloader && (!entry.sceneId || this.activeSceneIds.has(entry.sceneId)));

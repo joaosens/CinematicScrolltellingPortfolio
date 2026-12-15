@@ -2448,3 +2448,9 @@ html.is-drawer-open body {
   color: rgba(245, 243, 239, 0.45);
   text-transform: uppercase;
 }
+
+[data-rive-src][data-rive-ready="false"],
+[data-rive-src][data-rive-ready="false"] canvas {
+  opacity: 0 !important;
+  visibility: visible !important;
+}
