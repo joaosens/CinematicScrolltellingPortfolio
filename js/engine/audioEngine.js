@@ -9,7 +9,7 @@
  * - Submersão progressiva no Ink VFX (20000 -> 160 Hz, gain 1.0 -> 0.06) e retorno na Etapa 2
  */
 
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-10';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-11';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const clamp01 = (value) => clamp(value, 0, 1);
@@ -26,9 +26,13 @@ export const AUDIO_VOLUMES = Object.freeze({
   smoothWind: 0.088,
   burning: 0.24,
   dryGrassRustling: 0.16,
-  deepBreath: 0.52,
+  deepBreath: 0.10,
   flipPage: 0.68,
   voiceEnemies: 1.25,
+  s2FoleyMaster: 1.15,
+  s2DaggerDrag: 0.075,
+  s2HoverTick: 0.085,
+  s2StationImpact: 0.14,
 });
 
 export const AUDIO_FADES = Object.freeze({
@@ -177,6 +181,10 @@ export class AudioEngine {
       deepBreath: envNum(env, 'AUDIO_VOL_DEEP_BREATH', AUDIO_VOLUMES.deepBreath),
       flipPage: envNum(env, 'AUDIO_VOL_FLIP_PAGE', AUDIO_VOLUMES.flipPage),
       voiceEnemies: envNum(env, 'AUDIO_VOL_VOICE_ENEMIES', AUDIO_VOLUMES.voiceEnemies),
+      s2FoleyMaster: envNum(env, 'AUDIO_VOL_S2_FOLEY_MASTER', AUDIO_VOLUMES.s2FoleyMaster),
+      s2DaggerDrag: envNum(env, 'AUDIO_VOL_S2_DAGGER_DRAG', AUDIO_VOLUMES.s2DaggerDrag),
+      s2HoverTick: envNum(env, 'AUDIO_VOL_S2_HOVER_TICK', AUDIO_VOLUMES.s2HoverTick),
+      s2StationImpact: envNum(env, 'AUDIO_VOL_S2_STATION_IMPACT', AUDIO_VOLUMES.s2StationImpact),
     };
 
     this.fades = {
@@ -381,20 +389,24 @@ export class AudioEngine {
   async preloadAndDecodeAll(onProgress = null) {
     if (this.disposed) return [];
     this.init();
-    this.ensureContextAndGraph();
 
     const entries = Array.from(this.tracks.values());
     const total = entries.length || 1;
     let done = 0;
+    let cursor = 0;
 
-    await Promise.all(
-      entries.map(async (track) => {
+    // Fetch raw MP3 buffers com limite de concorrência 3 (sem AudioContext pré-gesto)
+    const worker = async () => {
+      while (cursor < entries.length && !this.disposed) {
+        const track = entries[cursor++];
         await this.fetchAndMaybeDecodeTrack(track);
-        await this.decodeTrackIfReady(track);
         done += 1;
         onProgress?.(done / total);
-      })
-    );
+      }
+    };
+
+    const poolSize = Math.min(3, total);
+    await Promise.all(Array.from({ length: poolSize }, () => worker()));
 
     return entries.map((t) => `${this.basePath}/${t.name}.mp3`);
   }
@@ -562,7 +574,7 @@ export class AudioEngine {
     this.musicBus.gain.setValueAtTime(this.duckGain, ctx.currentTime);
     this.sfxAmbientBus.gain.setValueAtTime(this.duckGain, ctx.currentTime);
     this.sfxSyncBus.gain.setValueAtTime(1.0, ctx.currentTime);
-    this.foleyBus.gain.setValueAtTime(1.0, ctx.currentTime);
+    this.foleyBus.gain.setValueAtTime(this.volumes.s2FoleyMaster, ctx.currentTime);
 
     this.musicBus.connect(this.masterLowPass);
     this.sfxAmbientBus.connect(this.masterLowPass);
@@ -1174,7 +1186,8 @@ export class AudioEngine {
     if (!this.daggerFoleyGain || !this.daggerFoleyFilter) return;
 
     const now = this.ctx.currentTime;
-    const targetGain = norm > 0.015 ? Math.min(0.04, norm * 0.04) : 0.0;
+    const maxGain = this.volumes.s2DaggerDrag;
+    const targetGain = norm > 0.015 ? Math.min(maxGain, norm * maxGain) : 0.0;
     const targetFreq = 2400 + norm * 1800;
     this.daggerFoleyFilter.frequency.setTargetAtTime(targetFreq, now, 0.04);
     this.daggerFoleyGain.gain.setTargetAtTime(targetGain, now, 0.045);
@@ -1195,6 +1208,8 @@ export class AudioEngine {
     const noiseBuf = this.ensureFoleyNoiseBuffer();
     const now = this.ctx.currentTime;
 
+    const tickVol = this.volumes.s2HoverTick;
+
     if (noiseBuf) {
       const src = this.ctx.createBufferSource();
       src.buffer = noiseBuf;
@@ -1204,7 +1219,7 @@ export class AudioEngine {
       bp.Q.setValueAtTime(2.8, now);
       const env = this.ctx.createGain();
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(0.048, now + 0.002);
+      env.gain.linearRampToValueAtTime(tickVol, now + 0.002);
       env.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
 
       src.connect(bp);
@@ -1227,7 +1242,7 @@ export class AudioEngine {
 
     const oscGain = this.ctx.createGain();
     oscGain.gain.setValueAtTime(0.0001, now);
-    oscGain.gain.linearRampToValueAtTime(0.024, now + 0.0015);
+    oscGain.gain.linearRampToValueAtTime(tickVol * 0.5, now + 0.0015);
     oscGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.021);
 
     osc.connect(oscGain);
@@ -1258,6 +1273,7 @@ export class AudioEngine {
     if (this.disposed || !this.ctx || !this.foleyBus || !this.isUnlocked || this.isMuted) return;
     if (this.ctx.state !== 'running') return;
 
+    const impactVol = this.volumes.s2StationImpact;
     const now = this.ctx.currentTime;
     const sub = this.ctx.createOscillator();
     sub.type = 'sine';
@@ -1266,7 +1282,7 @@ export class AudioEngine {
 
     const subGain = this.ctx.createGain();
     subGain.gain.setValueAtTime(0.0001, now);
-    subGain.gain.linearRampToValueAtTime(0.08, now + 0.012);
+    subGain.gain.linearRampToValueAtTime(impactVol, now + 0.012);
     subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.225);
 
     sub.connect(subGain);
@@ -1291,7 +1307,7 @@ export class AudioEngine {
 
     const bodyGain = this.ctx.createGain();
     bodyGain.gain.setValueAtTime(0.0001, now);
-    bodyGain.gain.linearRampToValueAtTime(0.018, now + 0.01);
+    bodyGain.gain.linearRampToValueAtTime(impactVol * 0.24, now + 0.01);
     bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
 
     body.connect(bodyLp);

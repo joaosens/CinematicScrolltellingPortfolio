@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-10';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-11';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -1231,12 +1231,12 @@ export class Stage2Experience {
       this.triggerHeaderReveal();
     }
 
-    if (p < 0.145) {
-      // Frame 1: Entrance (0.00 -> 0.145) — fundo preto -> névoa fluido, corrente parte de 0 elos visíveis
-      const t = clamp01(p / 0.145);
+    if (p < 0.185) {
+      // Frame 1: Entrance (0.00 -> 0.185) — construção progressiva da corrente partindo de 0 elos
+      const t = clamp01(p / 0.185);
       this.activeFrame = 1;
       camRailU = 0.0;
-      chainFrac = t <= 0.04 ? 0.0 : U[1] * easeOutPower3(clamp01((t - 0.04) / 0.88));
+      chainFrac = t <= 0.035 ? 0.0 : U[1] * Math.pow(clamp01((t - 0.035) / 0.94), 0.92);
       frameOpacities[1] = smoothstep(0.02, 0.14, t) * (1 - smoothstep(0.86, 1.0, t));
       f1Ink = smoothstep(0.03, 0.16, t) * (1 - smoothstep(0.86, 1.0, t));
       fX = 0.56;
@@ -1245,9 +1245,9 @@ export class Stage2Experience {
       sY = 0.14;
       horizonStrength = 1.25;
       accentX = -1.2;
-    } else if (p < 0.215) {
+    } else if (p < 0.255) {
       // Voo 1 -> 2 (corrente forjada próxima + horizonte luminoso contínuo: zero blackout)
-      const t = (p - 0.145) / 0.07;
+      const t = (p - 0.185) / 0.07;
       const e = easeInOutPower2(t);
       this.activeFrame = 2;
       camRailU = lerp(0.0, 0.25, e);
@@ -1261,9 +1261,9 @@ export class Stage2Experience {
       sY = lerp(0.14, 0.46, e);
       horizonStrength = lerp(1.25, 0.98, e);
       accentX = lerp(-1.2, -3.9, e);
-    } else if (p < 0.415) {
-      // Frame 2 (Estação 01 Travada — GLOSAZERO): Adaga Esq (entrada seca) | Portal 01 + Blood Ink Dir
-      const s = clamp01((p - 0.215) / 0.20);
+    } else if (p < 0.435) {
+      // Frame 2 (Estação 01 Travada — GLOSAZERO): Adaga Esq (entrada & saída secas) | Portal 01 + Blood Ink Dir
+      const s = clamp01((p - 0.255) / 0.18);
       this.activeFrame = 2;
       this.pinned = true;
       camRailU = 0.25;
@@ -1272,7 +1272,7 @@ export class Stage2Experience {
 
       showDagger = true;
       daggerSide = 'left';
-      daggerReveal = easeOutExpo(clamp01(s / 0.08)) * (1 - smoothstep(0.92, 1.0, s));
+      daggerReveal = easeOutExpo(clamp01(s / 0.08)) * (1 - easeOutExpo(clamp01((s - 0.95) / 0.042)));
       f2Stage.showcase = smoothstep(0.04, 0.20, s);
       f2Stage.editorial = smoothstep(0.06, 0.22, s);
       f2Stage.ink = smoothstep(0.08, 0.26, s);
@@ -1283,9 +1283,9 @@ export class Stage2Experience {
       sY = 0.46;
       horizonStrength = 0.92;
       accentX = -3.9;
-    } else if (p < 0.485) {
+    } else if (p < 0.505) {
       // Voo 2 -> 3 (Under-Dive)
-      const t = (p - 0.415) / 0.07;
+      const t = (p - 0.435) / 0.07;
       const e = easeInOutPower2(t);
       this.activeFrame = 3;
       camRailU = lerp(0.25, 0.50, e);
@@ -1300,8 +1300,8 @@ export class Stage2Experience {
       horizonStrength = 0.9;
       accentX = lerp(-3.9, 3.9, e);
     } else if (p < 0.685) {
-      // Frame 3 (Estação 02 Travada — ORCAEXATO): Portal 02 + Blood Ink Esq | Adaga Dir (entrada seca +10% Y)
-      const s = clamp01((p - 0.485) / 0.20);
+      // Frame 3 (Estação 02 Travada — ORCAEXATO): Portal 02 + Blood Ink Esq | Adaga Dir (entrada & saída secas)
+      const s = clamp01((p - 0.505) / 0.18);
       this.activeFrame = 3;
       this.pinned = true;
       camRailU = 0.50;
@@ -1310,7 +1310,7 @@ export class Stage2Experience {
 
       showDagger = true;
       daggerSide = 'right';
-      daggerReveal = easeOutExpo(clamp01(s / 0.08)) * (1 - smoothstep(0.92, 1.0, s));
+      daggerReveal = easeOutExpo(clamp01(s / 0.08)) * (1 - easeOutExpo(clamp01((s - 0.95) / 0.042)));
       f3Stage.showcase = smoothstep(0.04, 0.20, s);
       f3Stage.editorial = smoothstep(0.06, 0.22, s);
       f3Stage.ink = smoothstep(0.08, 0.26, s);
@@ -1508,7 +1508,7 @@ export class Stage2Experience {
   updateDaggerPlacement(camY) {
     if (!this.daggerPivot || !this.daggerLoaded) return;
     const rev = this.daggerProgress;
-    if (rev <= 0.01) {
+    if (rev <= 0.025) {
       this.daggerPivot.visible = false;
       if (this.daggerRimLight) this.daggerRimLight.visible = false;
       if (this.daggerGripFill) this.daggerGripFill.visible = false;
@@ -1519,16 +1519,15 @@ export class Stage2Experience {
     const isPortrait = window.innerWidth <= 768 || window.innerHeight > window.innerWidth;
     const isLeft = this.daggerSide === 'left';
     const targetX = isPortrait ? 0 : isLeft ? -4.05 : 4.05;
-    // No Frame 3 (Adaga à direita), eleva +10% da altura do enquadramento para folga acima da corrente inferior e [DRAG TO ROTATE]
-    const frame3Lift = !isLeft ? (isPortrait ? 0.85 : 0.98) : 0;
-    const targetY = (isPortrait ? camY + 2.35 : camY - 0.3) + frame3Lift - (1 - rev) * 0.65;
-    const targetZ = lerp(-0.8, isPortrait ? 1.0 : 1.6, rev);
+    const frame3Lift = !isLeft ? (isPortrait ? 0.65 : 0.98) : 0;
+    const targetY = (isPortrait ? camY + 2.15 : camY - 0.3) + frame3Lift - (1 - rev) * 0.42;
+    const targetZ = lerp(-0.8, isPortrait ? 1.45 : 1.6, rev);
     this.daggerPivot.position.set(targetX, targetY, targetZ);
 
     this.daggerBaseRotZ = isLeft ? 2.58 : -2.58;
     this.daggerBaseRotY = isLeft ? 0.36 : -0.36;
 
-    const s = (isPortrait ? 0.56 : 1.0) * lerp(0.88, 1.0, rev);
+    const s = (isPortrait ? 0.84 : 1.0) * lerp(0.92, 1.0, rev);
     this.daggerPivot.scale.setScalar(s);
 
     if (this.daggerRimLight && this.daggerRimTarget) {

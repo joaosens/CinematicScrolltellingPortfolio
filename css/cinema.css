@@ -1833,31 +1833,55 @@ body.is-preloading .audio-toggle {
 /* Desktop não-fullscreen / altura compacta (ex: 1024x700 - 1280x720) */
 @media (max-width: 1280px), (max-height: 760px) {
   .stage2-station--right {
-    padding-right: clamp(72px, 11vw, 150px);
+    padding-right: clamp(64px, 9.5vw, 136px);
   }
 
   .stage2-station--left {
-    padding-left: clamp(72px, 11vw, 150px);
+    padding-left: clamp(64px, 9.5vw, 136px);
+  }
+
+  .stage2-station__panel {
+    gap: clamp(14px, 2.1dvh, 24px);
   }
 
   .rotary-showcase {
-    width: clamp(148px, 14vw, 204px);
+    width: clamp(140px, 13vw, 192px);
   }
 
   .rotary-showcase--large {
-    width: clamp(172px, 16vw, 235px);
+    width: clamp(160px, 14.5vw, 218px);
   }
 
   .rotary-showcase--md {
-    width: clamp(134px, 12.5vw, 186px);
+    width: clamp(112px, 10.5vw, 156px);
   }
 
   .stage2-title {
-    font-size: clamp(2.4rem, 4.4vw, 4.5rem);
+    font-size: clamp(2.2rem, 4.1vw, 4.1rem);
   }
 
   .stage2-title--hero {
     font-size: clamp(2.6rem, 4.8vw, 4.9rem);
+  }
+
+  .stage2-title--md {
+    font-size: clamp(1.95rem, 3.1vw, 3.2rem);
+  }
+
+  .stage2-f5-node--tl {
+    top: clamp(58px, 8dvh, 84px);
+    max-width: min(640px, 54vw);
+  }
+
+  .stage2-f5-node--br {
+    bottom: clamp(18px, 3.6dvh, 48px);
+    max-width: min(640px, 54vw);
+  }
+
+  .stage2-f5-node .stage2-desc {
+    max-width: 380px;
+    font-size: 9.5px;
+    line-height: 1.5;
   }
 }
 
@@ -2064,32 +2088,46 @@ body.is-preloading .audio-toggle {
   }
 
   .stage2-dagger-hitbox {
-    top: 9dvh;
+    top: 7dvh;
     bottom: auto;
-    height: 43dvh;
+    height: 46dvh;
     padding-bottom: 0;
-    left: 12vw !important;
-    right: 12vw !important;
+    left: 10vw !important;
+    right: 10vw !important;
     width: auto;
   }
 
   .stage2-f5-node {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
     max-width: none;
   }
 
+  .stage2-f5-node .rotary-showcase--md {
+    width: 82px;
+    flex-shrink: 0;
+  }
+
+  .stage2-f5-node .stage2-title--md {
+    font-size: clamp(1.55rem, 6.2vw, 2.2rem);
+  }
+
+  .stage2-f5-node .stage2-desc {
+    font-size: 9px;
+    line-height: 1.45;
+  }
+
   .stage2-f5-node--tl {
-    top: 64px;
-    left: 18px;
-    right: 18px;
+    top: 62px;
+    left: 16px;
+    right: 16px;
   }
 
   .stage2-f5-node--br {
-    bottom: 22px;
-    left: 18px;
-    right: 18px;
+    bottom: 18px;
+    left: 16px;
+    right: 16px;
   }
 
   .stage2-footer {

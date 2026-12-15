@@ -3,7 +3,7 @@
  * SiteConfig — Constantes centralizadas de identidade, contatos, links e Footer da Sens Labs.
  * Lê os valores parametrizados do `.env` (via EnvConfig) com fallbacks idênticos em produção.
  */
-import { DEFAULT_ENV } from './envConfig.js?v=20261213-10';
+import { DEFAULT_ENV } from './envConfig.js?v=20261213-11';
 
 const strEnv = (env, key, fallback) => {
   const val = env?.[key];

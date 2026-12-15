@@ -1,16 +1,16 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-10';
-import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-10';
-import { PROJECTS } from './config/projects.js?v=20261213-10';
-import { KineticEngine } from './engine/kineticEngine.js?v=20261213-10';
-import { RiveController } from './engine/riveController.js?v=20261213-10';
-import { GroundDust } from './particles/groundDust.js?v=20261213-10';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-10';
-import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-10';
-import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-10';
-import { getAudioEngine } from './engine/audioEngine.js?v=20261213-10';
-import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-10';
-import { Stage2Experience } from './scenes/stage2Experience.js?v=20261213-10';
-import { DrawersController } from './ui/drawers.js?v=20261213-10';
+import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-11';
+import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-11';
+import { PROJECTS } from './config/projects.js?v=20261213-11';
+import { KineticEngine } from './engine/kineticEngine.js?v=20261213-11';
+import { RiveController } from './engine/riveController.js?v=20261213-11';
+import { GroundDust } from './particles/groundDust.js?v=20261213-11';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-11';
+import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-11';
+import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-11';
+import { getAudioEngine } from './engine/audioEngine.js?v=20261213-11';
+import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-11';
+import { Stage2Experience } from './scenes/stage2Experience.js?v=20261213-11';
+import { DrawersController } from './ui/drawers.js?v=20261213-11';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -234,11 +234,13 @@ async function bootstrap() {
 
     const timeScale = kineticEngine.tick(dt);
     riveController.tick(dt, timeScale);
-    groundDust?.tick(dt, timeScale);
-    scrollDirector.tick(dt, timeScale);
-    audioEngine.tick(dt);
-    scrollDirector.updateMouseParallax(kineticEngine.mouseX, kineticEngine.mouseY);
-    stage2Experience.tick(dt, kineticEngine.mouseX, kineticEngine.mouseY);
+    if (!scrollDirector.isPreloading) {
+      groundDust?.tick(dt, timeScale);
+      scrollDirector.tick(dt, timeScale);
+      audioEngine.tick(dt);
+      scrollDirector.updateMouseParallax(kineticEngine.mouseX, kineticEngine.mouseY);
+      stage2Experience.tick(dt, kineticEngine.mouseX, kineticEngine.mouseY);
+    }
 
     if (webglTransitions.isTransitionActive()) {
       webglTransitions.redrawLiveDestination();

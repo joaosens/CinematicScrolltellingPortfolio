@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-10';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-11';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,
@@ -197,20 +197,21 @@ export class ScrollDirector {
 
   computeSegments() {
     const cycles = this.getCycles();
-    const shot6Weight = clamp(Number(this.env.SHOT6_SCROLL_WEIGHT) || 0.18, 0.03, 0.6);
-    const stage2Weight = clamp(Number(this.env.STAGE2_SCROLL_WEIGHT) || 0.76, 0.2, 2.0);
+    const shot6Weight = clamp(Number(this.env.SHOT6_SCROLL_WEIGHT) || 0.24, 0.03, 0.6);
+    const inkWeight = clamp(Number(this.env.INK_SCROLL_WEIGHT) || 0.052, 0.02, 0.2);
+    const stage2Weight = clamp(Number(this.env.STAGE2_SCROLL_WEIGHT) || 0.52, 0.2, 2.0);
     const weights = [
-      ['shot1', 0.07],
-      ['shot2', 0.04 * cycles],
-      ['cloudDive', 0.07],
-      ['shot3', 0.045 * cycles],
-      ['shot4', 0.08],
-      ['flameWipe', 0.07],
-      ['shot5Trunk', 0.08],
-      ['shot5Leaves', 0.045 * cycles],
-      ['heatShrink', 0.07],
+      ['shot1', 0.055],
+      ['shot2', 0.032 * cycles],
+      ['cloudDive', 0.055],
+      ['shot3', 0.036 * cycles],
+      ['shot4', 0.065],
+      ['flameWipe', 0.055],
+      ['shot5Trunk', 0.065],
+      ['shot5Leaves', 0.036 * cycles],
+      ['heatShrink', 0.055],
       ['shot6', shot6Weight],
-      ['ink', 0.08],
+      ['ink', inkWeight],
       ['portfolio', stage2Weight],
     ];
 
@@ -535,7 +536,7 @@ export class ScrollDirector {
    */
   skipPrologueToStage2() {
     const S = this.segments;
-    const targetP = S.portfolio.start + S.portfolio.len * 0.055;
+    const targetP = S.portfolio.start + S.portfolio.len * 0.06;
     const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const targetY = Math.ceil(maxY * clamp01(targetP));
 
@@ -590,9 +591,14 @@ export class ScrollDirector {
   setEmberPlaying(shouldPlay) {
     const vid = this.els.emberVideo;
     if (!vid) return;
-    if (shouldPlay && vid.paused) {
-      vid.play().catch(() => {});
-    } else if (!shouldPlay && !vid.paused) {
+    if (shouldPlay) {
+      if (vid.readyState === 0) {
+        vid.load();
+      }
+      if (vid.paused) {
+        vid.play().catch(() => {});
+      }
+    } else if (!vid.paused) {
       vid.pause();
     }
   }
@@ -1024,6 +1030,11 @@ export class ScrollDirector {
       this.webgl.hide();
       this.setActiveScene('scene-act2');
       this.applyPortfolioState(0, false);
+
+      // Pré-carrega o vídeo ember apenas ao entrar no Ato II (preload="none" no HTML para otimizar First Load)
+      if (this.els.emberVideo && this.els.emberVideo.readyState === 0) {
+        this.els.emberVideo.load();
+      }
 
       const impactP = clamp01((p - S.shot4.start) / S.shot4.len);
       const p2 = clamp01((p - S.shot3.start) / (S.shot3.len + S.shot4.len));

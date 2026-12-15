@@ -6,7 +6,7 @@
 
 import createTransition from 'https://esm.sh/gl-transition';
 import transitions from 'https://esm.sh/gl-transitions';
-import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-10';
+import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-11';
 
 const INK_VERT = `
 attribute vec2 a_pos;
