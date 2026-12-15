@@ -1,7 +1,7 @@
 export const DEFAULT_ENV = Object.freeze({
-  SCROLL_TRACK_VH: 3300,
+  SCROLL_TRACK_VH: 2700,
   SHOT6_SCROLL_WEIGHT: 0.18,
-  STAGE2_SCROLL_WEIGHT: 0.76,
+  STAGE2_SCROLL_WEIGHT: 0.46,
   AUDIO_STAGE2_MUSIC_ENABLED: 1,
   SHOT_ASSET_CYCLES: 3,
   CYCLE_DURATION_SHOT2_SEC: 3.4,
@@ -138,6 +138,18 @@ export const DEFAULT_ENV = Object.freeze({
   AUDIO_AMBIENT_MAX_RATE: 1.35,
   AUDIO_INK_MIN_MASTER_GAIN: 0.06,
   AUDIO_SHOT6_DELAY_SEC: 1.0,
+
+  SITE_CONTACT_EMAIL: 'contato@senslabs.com.br',
+  SITE_CONTACT_WHATSAPP: '+55 42 998564197',
+  SITE_GITHUB_URL: 'https://github.com/joaosens',
+  SITE_LINKEDIN_URL: 'https://www.linkedin.com/in/joao-eduardo-sens',
+  SITE_FOOTER_EYEBROW: "HAVE A PROJECT IN MIND? LET'S MAKE IT REAL.",
+  SITE_FOOTER_HEADLINE: "LET'S BUILD|WHAT DOESN'T|EXIST YET.",
+  SITE_FOOTER_DESCRIPTION:
+    'From complex software systems to AI-powered production pipelines and cinematic digital experiences, I build technology that turns ambitious ideas into tangible products.',
+  SITE_FOOTER_PRIMARY_CTA: 'START A CONVERSATION',
+  SITE_FOOTER_BRANDING: 'SENS LABS — JOÃO SENS',
+  SITE_FOOTER_COPYRIGHT: '© 2026 ALL RIGHTS RESERVED.',
 });
 
 const CSS_VAR_MAP = [
@@ -260,9 +272,13 @@ export async function loadEnvConfig(url = '.env') {
       valStr = valStr.replace(/^["']|["']$/g, '');
 
       if (key in config) {
-        const parsed = Number(valStr);
-        if (Number.isFinite(parsed)) {
-          config[key] = parsed;
+        if (typeof config[key] === 'string') {
+          config[key] = valStr;
+        } else {
+          const parsed = Number(valStr);
+          if (Number.isFinite(parsed)) {
+            config[key] = parsed;
+          }
         }
       }
     }

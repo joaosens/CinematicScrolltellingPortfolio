@@ -1,23 +1,28 @@
 // @ts-check
 /**
- * DrawersController — Painel editorial seco de Case Study (01..04) + Briefing Self-Serve (05 / Footer).
- * - Trava o scroll da janela enquanto aberto; fecha via ESC, botão [ CLOSE ] ou clique no backdrop.
- * - Integrado com AudioEngine.playOpticalHoverTick() e SITE_CONFIG.
+ * DrawersController — Painel editorial seco de Case Study (01..05) + Briefing Comercial (Project Brief).
+ * - Trava o scroll da janela enquanto aberto; fecha via ESC, botão [ CLOSE × ] ou clique no backdrop.
+ * - Pré-seleciona categoria no Project Brief ao vir de um Case Study e exige Project Context obrigatório.
  */
 
-import { getProjectById } from '../config/projects.js?v=20261213-9';
-import { SITE_CONFIG } from '../config/siteConfig.js?v=20261213-9';
+import { getProjectById } from '../config/projects.js?v=20261213-10';
+import { SITE_CONFIG } from '../config/siteConfig.js?v=20261213-10';
 
 export class DrawersController {
   /**
-   * @param {{ audioEngine?: any }} [opts]
+   * @param {{ audioEngine?: any, siteConfig?: any }} [opts]
    */
-  constructor({ audioEngine = null } = {}) {
+  constructor({ audioEngine = null, siteConfig = SITE_CONFIG } = {}) {
     this.audio = audioEngine;
+    this.siteConfig = siteConfig || SITE_CONFIG;
     this.disposed = false;
     this.activeDrawer = null;
-    this.selectedType = 'AI & Automation SaaS';
-    this.selectedScope = 'Flagship Build (6–10 Weeks)';
+    this.activeProject = null;
+
+    this.selectedType = 'AI & AUTOMATION SYSTEMS';
+    this.selectedEngagement = 'COMPLETE PRODUCT DEVELOPMENT';
+    this.selectedTimeline = 'WITHIN 2–4 WEEKS';
+    this.selectedBudget = '';
     this.copyBriefTimer = null;
 
     this.backdropEl = document.getElementById('studio-drawer-backdrop');
@@ -35,17 +40,19 @@ export class DrawersController {
     this.csOutcomeEl = document.getElementById('cs-drawer-outcome');
     this.csLiveEl = document.getElementById('cs-drawer-live');
     this.csSimilarBtn = document.getElementById('cs-drawer-similar');
+    this.csSimilarLabelEl = document.getElementById('cs-drawer-similar-label');
 
-    // Brief Drawer inputs
-    this.briefContextInput = /** @type {HTMLTextAreaElement | null} */ (
-      document.getElementById('brief-context-input')
-    );
+    // Brief Drawer inputs & feedback
     this.briefNameInput = /** @type {HTMLInputElement | null} */ (
       document.getElementById('brief-name-input')
     );
     this.briefContactInput = /** @type {HTMLInputElement | null} */ (
       document.getElementById('brief-contact-input')
     );
+    this.briefContextInput = /** @type {HTMLTextAreaElement | null} */ (
+      document.getElementById('brief-context-input')
+    );
+    this.briefContextError = document.getElementById('brief-context-error');
     this.briefEmailBtn = document.getElementById('brief-dispatch-email');
     this.briefWhatsappBtn = document.getElementById('brief-dispatch-whatsapp');
     this.briefCopyBtn = document.getElementById('brief-copy-btn');
@@ -80,7 +87,7 @@ export class DrawersController {
       });
     });
 
-    // Explore case study buttons (01..04)
+    // Explore case study buttons & clickable rotary showcases (01..05)
     document.querySelectorAll('[data-s2-action="explore"]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -90,14 +97,15 @@ export class DrawersController {
       });
     });
 
-    // Request similar build -> prefill Brief Drawer
+    // Primary CTA do Case Study -> abre Project Brief pré-selecionando a categoria do case
     this.csSimilarBtn?.addEventListener('click', () => {
-      const title = this.csTitleEl?.textContent || 'Custom System';
       this.audio?.playOpticalHoverTick?.();
-      this.openBrief({ prefillContext: `Interested in a build similar to ${title}.` });
+      this.openBrief({
+        preselectCategory: this.activeProject?.briefCategory || 'AI & AUTOMATION SYSTEMS',
+      });
     });
 
-    // Start project brief buttons (Portal 05 + Footer CTA)
+    // Start conversation / project brief buttons
     document.querySelectorAll('[data-s2-action="open-brief"]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -106,7 +114,7 @@ export class DrawersController {
       });
     });
 
-    // Option chips in Brief Drawer
+    // Single-select Field 01 — Project Category
     this.briefDrawerEl?.querySelectorAll('[data-brief-type]').forEach((chip) => {
       chip.addEventListener('click', () => {
         this.audio?.playOpticalHoverTick?.();
@@ -115,34 +123,65 @@ export class DrawersController {
       });
     });
 
-    this.briefDrawerEl?.querySelectorAll('[data-brief-scope]').forEach((chip) => {
+    // Single-select Field 02 — Engagement Type
+    this.briefDrawerEl?.querySelectorAll('[data-brief-engagement]').forEach((chip) => {
       chip.addEventListener('click', () => {
         this.audio?.playOpticalHoverTick?.();
-        this.selectedScope = chip.getAttribute('data-brief-scope') || this.selectedScope;
+        this.selectedEngagement = chip.getAttribute('data-brief-engagement') || this.selectedEngagement;
         this.syncBriefChips();
       });
     });
 
+    // Single-select Field 03 — Project Timeline
+    this.briefDrawerEl?.querySelectorAll('[data-brief-timeline]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        this.audio?.playOpticalHoverTick?.();
+        this.selectedTimeline = chip.getAttribute('data-brief-timeline') || this.selectedTimeline;
+        this.syncBriefChips();
+      });
+    });
+
+    // Single-select Optional Field 06 — Project Budget
+    this.briefDrawerEl?.querySelectorAll('[data-brief-budget]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        this.audio?.playOpticalHoverTick?.();
+        const val = chip.getAttribute('data-brief-budget') || '';
+        this.selectedBudget = this.selectedBudget === val ? '' : val;
+        this.syncBriefChips();
+      });
+    });
+
+    this.briefContextInput?.addEventListener('input', () => {
+      if (this.briefContextInput?.value?.trim()) {
+        this.clearContextValidation();
+      }
+    });
+
     this.briefEmailBtn?.addEventListener('click', () => {
       this.audio?.playOpticalHoverTick?.();
+      if (!this.validateContext()) return;
       const { subject, body } = this.buildBriefPayload();
-      const href = `mailto:${SITE_CONFIG.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      const toEmail = this.siteConfig.email || 'contato@senslabs.com.br';
+      const href = `mailto:${toEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
       window.location.href = href;
     });
 
     this.briefWhatsappBtn?.addEventListener('click', () => {
       this.audio?.playOpticalHoverTick?.();
+      if (!this.validateContext()) return;
       const { body } = this.buildBriefPayload();
-      const digits = (SITE_CONFIG.whatsappNumber || '').replace(/\D+/g, '') || '5500000000000';
+      const rawPhone = this.siteConfig.whatsappDigits || this.siteConfig.whatsapp || '5542998564197';
+      const digits = String(rawPhone).replace(/\D+/g, '') || '5542998564197';
       const url = `https://wa.me/${digits}?text=${encodeURIComponent(body)}`;
       window.open(url, '_blank', 'noopener,noreferrer');
     });
 
     this.briefCopyBtn?.addEventListener('click', () => {
       this.audio?.playOpticalHoverTick?.();
+      if (!this.validateContext()) return;
       const { body } = this.buildBriefPayload();
       if (this.briefCopyBtn) {
-        this.briefCopyBtn.textContent = 'BRIEF COPIED';
+        this.briefCopyBtn.textContent = 'COPIED ✓';
       }
       if (this.copyBriefTimer !== null) clearTimeout(this.copyBriefTimer);
       this.copyBriefTimer = window.setTimeout(() => {
@@ -151,37 +190,80 @@ export class DrawersController {
         }
         this.copyBriefTimer = null;
       }, 2200);
-      navigator.clipboard?.writeText(body).catch(() => {});
+
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(body).catch(() => {});
+      } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = body;
+        tmp.setAttribute('readonly', '');
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        tmp.remove();
+      }
     });
 
     this.syncBriefChips();
   }
 
+  validateContext() {
+    const val = this.briefContextInput?.value?.trim() || '';
+    if (val.length > 0) {
+      this.clearContextValidation();
+      return true;
+    }
+    this.briefContextInput?.classList.add('is-invalid');
+    this.briefContextInput?.setAttribute('aria-invalid', 'true');
+    if (this.briefContextError) {
+      this.briefContextError.hidden = false;
+    }
+    this.briefContextInput?.focus();
+    return false;
+  }
+
+  clearContextValidation() {
+    this.briefContextInput?.classList.remove('is-invalid');
+    this.briefContextInput?.removeAttribute('aria-invalid');
+    if (this.briefContextError) {
+      this.briefContextError.hidden = true;
+    }
+  }
+
   syncBriefChips() {
-    this.briefDrawerEl?.querySelectorAll('[data-brief-type]').forEach((chip) => {
-      const active = chip.getAttribute('data-brief-type') === this.selectedType;
-      chip.classList.toggle('is-selected', active);
-      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    this.briefDrawerEl?.querySelectorAll('[data-brief-scope]').forEach((chip) => {
-      const active = chip.getAttribute('data-brief-scope') === this.selectedScope;
-      chip.classList.toggle('is-selected', active);
-      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
+    const syncGroup = (selector, attr, currentVal) => {
+      this.briefDrawerEl?.querySelectorAll(selector).forEach((chip) => {
+        const active = chip.getAttribute(attr) === currentVal;
+        chip.classList.toggle('is-selected', active);
+        chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    };
+    syncGroup('[data-brief-type]', 'data-brief-type', this.selectedType);
+    syncGroup('[data-brief-engagement]', 'data-brief-engagement', this.selectedEngagement);
+    syncGroup('[data-brief-timeline]', 'data-brief-timeline', this.selectedTimeline);
+    syncGroup('[data-brief-budget]', 'data-brief-budget', this.selectedBudget);
   }
 
   buildBriefPayload() {
-    const name = this.briefNameInput?.value?.trim() || 'Not specified';
-    const contact = this.briefContactInput?.value?.trim() || 'Not specified';
-    const context = this.briefContextInput?.value?.trim() || 'High-impact product engineering inquiry.';
-    const subject = `[Sens Labs Brief] ${this.selectedType} — ${this.selectedScope}`;
+    const name = this.briefNameInput?.value?.trim() || 'Not provided';
+    const contact = this.briefContactInput?.value?.trim() || 'Not provided';
+    const budget = this.selectedBudget || 'Not specified';
+    const context = this.briefContextInput?.value?.trim() || '';
+    const subject = `Sens Labs — Project Brief: ${this.selectedType}`;
     const body = [
-      `SENS LABS — PROJECT BRIEF`,
-      `Project Type: ${this.selectedType}`,
-      `Scope & Timeline: ${this.selectedScope}`,
+      'SENS LABS // PROJECT BRIEF',
+      '----------------------------------------',
+      `Project Category: ${this.selectedType}`,
+      `Engagement Type: ${this.selectedEngagement}`,
+      `Target Timeline: ${this.selectedTimeline}`,
       `Name / Company: ${name}`,
       `Direct Contact: ${contact}`,
-      `Context: ${context}`,
+      `Estimated Budget: ${budget}`,
+      '',
+      'Project Context:',
+      context,
     ].join('\n');
     return { subject, body };
   }
@@ -192,29 +274,31 @@ export class DrawersController {
   openCaseStudy(projectId) {
     const project = getProjectById(projectId);
     if (!project || !this.caseDrawerEl) return;
+    this.activeProject = project;
 
-    if (this.csIndexEl) this.csIndexEl.textContent = `${project.id} // CASE STUDY`;
-    if (this.csCategoryEl) this.csCategoryEl.textContent = project.category;
+    if (this.csIndexEl) this.csIndexEl.textContent = project.eyebrow;
+    if (this.csCategoryEl) this.csCategoryEl.textContent = project.caseCategory;
     if (this.csTitleEl) this.csTitleEl.textContent = project.title;
-    if (this.csSubtitleEl) this.csSubtitleEl.textContent = project.subtitle;
+    if (this.csSubtitleEl) this.csSubtitleEl.textContent = project.caseSubtitle;
     if (this.csChallengeEl) this.csChallengeEl.textContent = project.challenge;
     if (this.csArchitectureEl) this.csArchitectureEl.textContent = project.architecture;
     if (this.csOutcomeEl) this.csOutcomeEl.textContent = project.outcome;
+    if (this.csSimilarLabelEl) this.csSimilarLabelEl.textContent = project.primaryCta;
 
     if (this.csStackEl) {
       this.csStackEl.innerHTML = '';
-      for (let i = 0; i < project.stack.length; i++) {
+      for (let i = 0; i < project.tags.length; i++) {
         const chip = document.createElement('span');
         chip.className = 'studio-drawer__chip';
-        chip.textContent = project.stack[i];
+        chip.textContent = project.tags[i];
         this.csStackEl.appendChild(chip);
       }
     }
 
     if (this.csLiveEl) {
-      this.csLiveEl.setAttribute('href', project.liveUrl || SITE_CONFIG.githubUrl);
+      this.csLiveEl.setAttribute('href', project.sourceUrl || this.siteConfig.githubUrl);
       const labelSpan = this.csLiveEl.querySelector('[data-live-label]');
-      if (labelSpan) labelSpan.textContent = project.liveLabel || 'VISIT LIVE';
+      if (labelSpan) labelSpan.textContent = project.secondaryCta || 'EXPLORE SOURCE CODE';
     }
 
     this.briefDrawerEl?.classList.remove('is-open');
@@ -228,13 +312,15 @@ export class DrawersController {
   }
 
   /**
-   * @param {{ prefillContext?: string }} [opts]
+   * @param {{ preselectCategory?: string }} [opts]
    */
-  openBrief({ prefillContext = '' } = {}) {
+  openBrief({ preselectCategory = '' } = {}) {
     if (!this.briefDrawerEl) return;
-    if (prefillContext && this.briefContextInput) {
-      this.briefContextInput.value = prefillContext;
+    if (preselectCategory) {
+      this.selectedType = preselectCategory;
+      this.syncBriefChips();
     }
+    this.clearContextValidation();
 
     this.caseDrawerEl?.classList.remove('is-open');
     this.caseDrawerEl?.setAttribute('aria-hidden', 'true');

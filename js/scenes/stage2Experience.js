@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-9';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-10';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -20,10 +20,13 @@ const smoothstep = (edge0, edge1, x) => {
   return t * t * (3 - 2 * t);
 };
 const easeOutPower3 = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp01(t)));
 const easeInOutPower2 = (t) => {
   const x = clamp01(t);
   return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) * 0.5;
 };
+
+const INK_QUAD_PAD = 1.75;
 
 const FRAME_Y = Object.freeze({
   1: 0,
@@ -77,6 +80,7 @@ const ATMOSPHERE_FRAG = /* glsl */ `
   uniform vec2 uSecondaryFocus;
   uniform float uHorizonStrength;
   uniform float uAtmosphereIntensity;
+  uniform float uBgReveal;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(127.1, 311.7));
@@ -160,6 +164,7 @@ const ATMOSPHERE_FRAG = /* glsl */ `
 
     float grain = (hash21(gl_FragCoord.xy + fract(uTime * 19.3) * 100.0) - 0.5) * 0.025;
     col = max(vec3(0.0), col + grain);
+    col = mix(vec3(0.0), col, clamp(uBgReveal, 0.0, 1.0));
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -245,7 +250,8 @@ const BLOOD_INK_FRAG = /* glsl */ `
     float p = clamp(uProgress, 0.0, 1.0);
     if (p <= 0.002) discard;
 
-    vec2 centered = (vUv - 0.5) / max(0.25, uScale);
+    // Compensa a expansão do quad (INK_QUAD_PAD = 1.75) para eliminar cortes retos de pixels nas bordas
+    vec2 centered = (vUv - 0.5) * 1.75 / max(0.25, uScale);
     float cs = cos(uRotation);
     float sn = sin(uRotation);
     vec2 rotUv = vec2(centered.x * cs - centered.y * sn, centered.x * sn + centered.y * cs) + 0.5;
@@ -294,17 +300,22 @@ const BLOOD_INK_FRAG = /* glsl */ `
 
 export class Stage2Experience {
   /**
-   * @param {{ env?: Record<string, any>, audioEngine?: any, portalVisuals?: any }} [opts]
+   * @param {{ env?: Record<string, any>, audioEngine?: any }} [opts]
    */
-  constructor({ env = DEFAULT_ENV, audioEngine = null, portalVisuals = null } = {}) {
+  constructor({ env = DEFAULT_ENV, audioEngine = null } = {}) {
     this.env = env;
     this.audio = audioEngine;
-    this.portalVisuals = portalVisuals;
 
     this.sectionEl = document.getElementById('stage2-section');
     this.canvasEl = /** @type {HTMLCanvasElement | null} */ (document.getElementById('stage2-webgl'));
     this.hitboxEl = document.getElementById('stage2-dagger-hitbox');
     this.footerEl = document.getElementById('stage2-footer');
+    this.headerBrandEl = document.querySelector('.stage2-header__brand');
+    this.headerRuleEl = document.querySelector('.stage2-header__rule');
+    this.headerAuthorEl = document.querySelector('.stage2-header__author');
+    this.headerNavEl = document.querySelector('.stage2-nav');
+    this.headerRevealed = false;
+    this.headerRevealTl = null;
     this.chapterBtns = Array.from(document.querySelectorAll('#stage2-chapter-nav [data-chapter]'));
     this.frameEls = {
       1: document.getElementById('stage2-f1'),
@@ -447,6 +458,7 @@ export class Stage2Experience {
     this._secondaryFocus = new THREE.Vector2(0.50, 0.14);
     this._horizonStrength = 1.25;
     this._atmosphereIntensity = 1.0;
+    this._bgReveal = 0.0;
 
     this._dummyMatrix = new THREE.Matrix4();
     this._dummyPos = new THREE.Vector3();
@@ -667,6 +679,7 @@ export class Stage2Experience {
         uSecondaryFocus: { value: this._secondaryFocus.clone() },
         uHorizonStrength: { value: this._horizonStrength },
         uAtmosphereIntensity: { value: this._atmosphereIntensity },
+        uBgReveal: { value: this._bgReveal },
       },
     });
     const bgMesh = new THREE.Mesh(bgGeo, bgMat);
@@ -755,8 +768,75 @@ export class Stage2Experience {
       this.buildBloodInkPlanes(),
     ]);
 
+    this.resetHeaderReveal();
     this.resize();
     this.updateProgress(this.currentProgress);
+  }
+
+  resetHeaderReveal() {
+    if (this.headerRevealTl) {
+      this.headerRevealTl.kill();
+      this.headerRevealTl = null;
+    }
+    this.headerRevealed = false;
+    const { gsap } = window;
+    if (!gsap) return;
+    if (this.headerBrandEl) {
+      gsap.set(this.headerBrandEl, { x: -22, opacity: 0, clipPath: 'inset(0 100% 0 0)' });
+    }
+    if (this.headerRuleEl) {
+      gsap.set(this.headerRuleEl, { scaleX: 0, opacity: 0, transformOrigin: 'left center' });
+    }
+    if (this.headerAuthorEl) {
+      gsap.set(this.headerAuthorEl, { x: -20, opacity: 0, clipPath: 'inset(0 100% 0 0)' });
+    }
+    if (this.headerNavEl) {
+      gsap.set(this.headerNavEl, { x: -14, opacity: 0 });
+    }
+  }
+
+  triggerHeaderReveal() {
+    if (this.headerRevealed) return;
+    const { gsap } = window;
+    if (!gsap || !this.headerBrandEl) return;
+    this.headerRevealed = true;
+
+    if (this.headerRevealTl) {
+      this.headerRevealTl.kill();
+    }
+
+    const tl = gsap.timeline();
+    tl.fromTo(
+      this.headerBrandEl,
+      { x: -22, opacity: 0, clipPath: 'inset(0 100% 0 0)' },
+      { x: 0, opacity: 1, clipPath: 'inset(0 0% 0 0)', duration: 0.52, ease: 'expo.out' },
+      0.04
+    );
+    if (this.headerRuleEl) {
+      tl.fromTo(
+        this.headerRuleEl,
+        { scaleX: 0, opacity: 0 },
+        { scaleX: 1, opacity: 1, duration: 0.36, ease: 'power3.out' },
+        0.18
+      );
+    }
+    if (this.headerAuthorEl) {
+      tl.fromTo(
+        this.headerAuthorEl,
+        { x: -20, opacity: 0, clipPath: 'inset(0 100% 0 0)' },
+        { x: 0, opacity: 1, clipPath: 'inset(0 0% 0 0)', duration: 0.5, ease: 'power3.out' },
+        0.24
+      );
+    }
+    if (this.headerNavEl) {
+      tl.fromTo(
+        this.headerNavEl,
+        { x: -14, opacity: 0 },
+        { x: 0, opacity: 1, duration: 0.45, ease: 'power3.out' },
+        0.32
+      );
+    }
+    this.headerRevealTl = tl;
   }
 
   registerListeners() {
@@ -778,8 +858,8 @@ export class Stage2Experience {
         const r = anchor.el.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) {
           anchor.mouseUv.set(
-            clamp01((e.clientX - r.left) / r.width),
-            clamp01(1 - (e.clientY - r.top) / r.height)
+            clamp01(0.5 + ((e.clientX - r.left) / r.width - 0.5) / INK_QUAD_PAD),
+            clamp01(0.5 + (0.5 - (e.clientY - r.top) / r.height) / INK_QUAD_PAD)
           );
         }
       };
@@ -1074,6 +1154,7 @@ export class Stage2Experience {
     }
     if (!isVis) {
       this.audio?.updateDaggerDragFoley?.(0);
+      this.resetHeaderReveal();
       if (this.hitboxEl) {
         this.hitboxEl.classList.remove('is-active');
       }
@@ -1104,7 +1185,7 @@ export class Stage2Experience {
    * @param {number} pStage2
    */
   updateProgress(pStage2) {
-    const p = clamp01(pStage2);
+    const p = Number.isFinite(pStage2) ? clamp01(pStage2) : 0;
     const deltaP = p - this.prevScrollProgress;
     this.prevScrollProgress = p;
     this.currentProgress = p;
@@ -1139,17 +1220,25 @@ export class Stage2Experience {
     const U = this.frameChainEnds;
     const f5Out = smoothstep(0.855, 0.905, p);
     const footerP = smoothstep(0.922, 0.978, p);
+    const bgReveal = smoothstep(0.0, 0.095, p);
     this.footerProgress = footerP;
     this._atmosphereIntensity = lerp(1.0, 0.32, footerP);
+    this._bgReveal = bgReveal;
+
+    if (p <= 0.004) {
+      this.resetHeaderReveal();
+    } else if (this.visible && p > 0.015) {
+      this.triggerHeaderReveal();
+    }
 
     if (p < 0.145) {
-      // Frame 1: Entrance (0.00 -> 0.145) — sem frame preto de entrada ou saída
+      // Frame 1: Entrance (0.00 -> 0.145) — fundo preto -> névoa fluido, corrente parte de 0 elos visíveis
       const t = clamp01(p / 0.145);
       this.activeFrame = 1;
       camRailU = 0.0;
-      chainFrac = lerp(0.11, U[1], easeOutPower3(t));
-      frameOpacities[1] = smoothstep(0.0, 0.08, t) * (1 - smoothstep(0.86, 1.0, t));
-      f1Ink = smoothstep(0.0, 0.12, t) * (1 - smoothstep(0.86, 1.0, t));
+      chainFrac = t <= 0.04 ? 0.0 : U[1] * easeOutPower3(clamp01((t - 0.04) / 0.88));
+      frameOpacities[1] = smoothstep(0.02, 0.14, t) * (1 - smoothstep(0.86, 1.0, t));
+      f1Ink = smoothstep(0.03, 0.16, t) * (1 - smoothstep(0.86, 1.0, t));
       fX = 0.56;
       fY = 0.28;
       sX = 0.50;
@@ -1173,7 +1262,7 @@ export class Stage2Experience {
       horizonStrength = lerp(1.25, 0.98, e);
       accentX = lerp(-1.2, -3.9, e);
     } else if (p < 0.415) {
-      // Frame 2 (Estação 01 Travada — DOCCERTO): Adaga Esq | Portal 01 + Blood Ink Dir
+      // Frame 2 (Estação 01 Travada — GLOSAZERO): Adaga Esq (entrada seca) | Portal 01 + Blood Ink Dir
       const s = clamp01((p - 0.215) / 0.20);
       this.activeFrame = 2;
       this.pinned = true;
@@ -1183,10 +1272,10 @@ export class Stage2Experience {
 
       showDagger = true;
       daggerSide = 'left';
-      daggerReveal = smoothstep(0.0, 0.20, s) * (1 - smoothstep(0.88, 1.0, s));
-      f2Stage.showcase = smoothstep(0.06, 0.24, s);
-      f2Stage.editorial = smoothstep(0.08, 0.26, s);
-      f2Stage.ink = smoothstep(0.12, 0.32, s);
+      daggerReveal = easeOutExpo(clamp01(s / 0.08)) * (1 - smoothstep(0.92, 1.0, s));
+      f2Stage.showcase = smoothstep(0.04, 0.20, s);
+      f2Stage.editorial = smoothstep(0.06, 0.22, s);
+      f2Stage.ink = smoothstep(0.08, 0.26, s);
 
       fX = 0.62;
       fY = 0.44;
@@ -1211,7 +1300,7 @@ export class Stage2Experience {
       horizonStrength = 0.9;
       accentX = lerp(-3.9, 3.9, e);
     } else if (p < 0.685) {
-      // Frame 3 (Estação 02 Travada — ORCAEXATO): Portal 02 + Blood Ink Esq | Adaga Dir (+10% Y)
+      // Frame 3 (Estação 02 Travada — ORCAEXATO): Portal 02 + Blood Ink Esq | Adaga Dir (entrada seca +10% Y)
       const s = clamp01((p - 0.485) / 0.20);
       this.activeFrame = 3;
       this.pinned = true;
@@ -1221,10 +1310,10 @@ export class Stage2Experience {
 
       showDagger = true;
       daggerSide = 'right';
-      daggerReveal = smoothstep(0.0, 0.20, s) * (1 - smoothstep(0.88, 1.0, s));
-      f3Stage.showcase = smoothstep(0.06, 0.24, s);
-      f3Stage.editorial = smoothstep(0.08, 0.26, s);
-      f3Stage.ink = smoothstep(0.12, 0.32, s);
+      daggerReveal = easeOutExpo(clamp01(s / 0.08)) * (1 - smoothstep(0.92, 1.0, s));
+      f3Stage.showcase = smoothstep(0.04, 0.20, s);
+      f3Stage.editorial = smoothstep(0.06, 0.22, s);
+      f3Stage.ink = smoothstep(0.08, 0.26, s);
 
       fX = 0.36;
       fY = 0.44;
@@ -1233,7 +1322,7 @@ export class Stage2Experience {
       horizonStrength = 0.88;
       accentX = 3.9;
     } else if (p < 0.79) {
-      // Voo 3 -> 4 (Corkscrew) + Frame 4 (Estação 03 — GLOSAZERO / RECUPERASIMPLES)
+      // Voo 3 -> 4 (Corkscrew) + Frame 4 (Estação 03 — DATAFORGE)
       const t = clamp01((p - 0.685) / 0.105);
       this.activeFrame = 4;
       const moveFrac = smoothstep(0.0, 0.38, t);
@@ -1243,9 +1332,9 @@ export class Stage2Experience {
       bankSign = 1;
       chainFrac = lerp(Math.min(U[4], U[3] + 0.025), U[4], smoothstep(0.0, 0.54, t));
       frameOpacities[4] = smoothstep(0.20, 0.42, t) * (1 - smoothstep(0.86, 1.0, t));
-      f4Stage.showcase = smoothstep(0.18, 0.44, t);
-      f4Stage.editorial = smoothstep(0.24, 0.48, t);
-      f4Stage.ink = smoothstep(0.26, 0.54, t);
+      f4Stage.showcase = smoothstep(0.14, 0.36, t);
+      f4Stage.editorial = smoothstep(0.18, 0.40, t);
+      f4Stage.ink = smoothstep(0.20, 0.44, t);
 
       fX = lerp(0.36, 0.32, e);
       fY = lerp(0.44, 0.56, e);
@@ -1254,7 +1343,7 @@ export class Stage2Experience {
       horizonStrength = 0.9;
       accentX = lerp(3.9, 1.8, e);
     } else {
-      // Voo 4 -> 5 + Frame 5 (0.79..0.905) -> respiro limpo -> Footer (0.922..0.978)
+      // Voo 4 -> 5 + Frame 5 (04 CONTENT AI TECH & 05 DOCCERTO: 0.79..0.905) -> respiro limpo -> Footer (0.922..0.978)
       const t = clamp01((p - 0.79) / 0.11);
       this.activeFrame = 5;
       const moveFrac = smoothstep(0.0, 0.40, t);
@@ -1264,9 +1353,9 @@ export class Stage2Experience {
       bankSign = -0.85;
       chainFrac = lerp(U[4], U[5], easeOutPower3(smoothstep(0.0, 0.68, t)));
       frameOpacities[5] = smoothstep(0.20, 0.42, t) * (1 - f5Out);
-      f5Stage.showcase = smoothstep(0.18, 0.46, t) * (1 - f5Out);
-      f5Stage.editorial = smoothstep(0.24, 0.52, t) * (1 - f5Out);
-      f5Stage.ink = smoothstep(0.26, 0.56, t) * (1 - f5Out);
+      f5Stage.showcase = smoothstep(0.14, 0.38, t) * (1 - f5Out);
+      f5Stage.editorial = smoothstep(0.18, 0.42, t) * (1 - f5Out);
+      f5Stage.ink = smoothstep(0.20, 0.46, t) * (1 - f5Out);
 
       fX = lerp(0.32, 0.64, e);
       fY = lerp(0.56, 0.28, e);
@@ -1294,6 +1383,7 @@ export class Stage2Experience {
       this.bgMat.uniforms.uSecondaryFocus.value.copy(this._secondaryFocus);
       this.bgMat.uniforms.uHorizonStrength.value = horizonStrength;
       this.bgMat.uniforms.uAtmosphereIntensity.value = this._atmosphereIntensity;
+      this.bgMat.uniforms.uBgReveal.value = bgReveal;
     }
 
     this.exactLinks = clamp(chainFrac, 0, 1) * this.totalLinks;
@@ -1372,8 +1462,8 @@ export class Stage2Experience {
     }
 
     const swayActive = Math.abs(this.chainSwayPos) > 0.0008;
-    const tipWindow = 4;
-    const swayWindow = swayActive ? 14 : tipWindow;
+    const tipWindow = 2;
+    const swayWindow = swayActive ? 10 : tipWindow;
     const startIdx = Math.max(0, revealed - swayWindow);
     const completeChain = revealed >= this.totalLinks && this.exactLinks >= this.totalLinks - 0.02;
 
@@ -1385,8 +1475,8 @@ export class Stage2Experience {
       let scaleFactor = 1.0;
 
       if (!completeChain && distFromTip < tipWindow) {
-        const localFrac = clamp01((this.exactLinks - i) / 1.85);
-        scaleFactor = lerp(0.32, 1.0, easeOutPower3(localFrac));
+        const localFrac = clamp01((this.exactLinks - i) / 0.85);
+        scaleFactor = lerp(0.55, 1.0, easeOutExpo(localFrac));
       }
 
       let swayOffset = 0;
@@ -1395,7 +1485,7 @@ export class Stage2Experience {
         swayOffset =
           Math.sin(i * 0.48 - this.elapsedTime * 2.4) *
           this.chainSwayPos *
-          0.11 *
+          0.06 *
           weightFactor;
       }
 
@@ -1431,14 +1521,14 @@ export class Stage2Experience {
     const targetX = isPortrait ? 0 : isLeft ? -4.05 : 4.05;
     // No Frame 3 (Adaga à direita), eleva +10% da altura do enquadramento para folga acima da corrente inferior e [DRAG TO ROTATE]
     const frame3Lift = !isLeft ? (isPortrait ? 0.85 : 0.98) : 0;
-    const targetY = (isPortrait ? camY + 2.35 : camY - 0.3) + frame3Lift - (1 - rev) * 1.25;
-    const targetZ = lerp(-2.2, isPortrait ? 1.0 : 1.6, rev);
+    const targetY = (isPortrait ? camY + 2.35 : camY - 0.3) + frame3Lift - (1 - rev) * 0.65;
+    const targetZ = lerp(-0.8, isPortrait ? 1.0 : 1.6, rev);
     this.daggerPivot.position.set(targetX, targetY, targetZ);
 
     this.daggerBaseRotZ = isLeft ? 2.58 : -2.58;
     this.daggerBaseRotY = isLeft ? 0.36 : -0.36;
 
-    const s = (isPortrait ? 0.56 : 1.0) * lerp(0.76, 1.0, rev);
+    const s = (isPortrait ? 0.56 : 1.0) * lerp(0.88, 1.0, rev);
     this.daggerPivot.scale.setScalar(s);
 
     if (this.daggerRimLight && this.daggerRimTarget) {
@@ -1568,7 +1658,8 @@ export class Stage2Experience {
 
       a.mesh.visible = true;
       a.mesh.position.set(rect.left + rect.width * 0.5, this.height - (rect.top + rect.height * 0.5), 0);
-      a.mesh.scale.set(rect.width, rect.height, 1);
+      // Expande bounding box para 1.75x mantendo tamanho visual no shader via UV * 1.75 (0 cortes nas bordas)
+      a.mesh.scale.set(rect.width * INK_QUAD_PAD, rect.height * INK_QUAD_PAD, 1);
 
       const u = a.material.uniforms;
       u.uTime.value = this.elapsedTime;
@@ -1613,8 +1704,6 @@ export class Stage2Experience {
       }
       return;
     }
-
-    this.portalVisuals?.tick?.(safeDt, true);
 
     // 1. Damping do trilho triplo da câmera + adaptação portrait + micro-parallax + banking ±2.5° + respiração de FOV
     if (this.cameraPosCurve && this.cameraTargetCurve) {
@@ -1744,6 +1833,8 @@ export class Stage2Experience {
       daggerSide: this.daggerSide,
       daggerRotY: Number(this.daggerInteraction.rotY.toFixed(3)),
       atmosphereIntensity: Number(this._atmosphereIntensity.toFixed(2)),
+      bgReveal: Number(this._bgReveal.toFixed(3)),
+      headerRevealed: this.headerRevealed,
       chainPbr: {
         color: '#484e57',
         metalness: 0.9,
@@ -1787,7 +1878,7 @@ export class Stage2Experience {
     this.masksTexB?.dispose();
     this.envMapTex?.dispose();
     this.pmremGen?.dispose();
-    this.portalVisuals?.dispose?.();
+    this.headerRevealTl?.kill?.();
     this.daggerRimLight?.dispose?.();
     this.daggerGripFill?.dispose?.();
 

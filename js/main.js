@@ -1,17 +1,16 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-9';
-import { SITE_CONFIG } from './config/siteConfig.js?v=20261213-9';
-import { PROJECTS } from './config/projects.js?v=20261213-9';
-import { KineticEngine } from './engine/kineticEngine.js?v=20261213-9';
-import { RiveController } from './engine/riveController.js?v=20261213-9';
-import { GroundDust } from './particles/groundDust.js?v=20261213-9';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-9';
-import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-9';
-import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-9';
-import { getAudioEngine } from './engine/audioEngine.js?v=20261213-9';
-import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-9';
-import { PortalVisuals } from './scenes/portalVisuals.js?v=20261213-9';
-import { Stage2Experience } from './scenes/stage2Experience.js?v=20261213-9';
-import { DrawersController } from './ui/drawers.js?v=20261213-9';
+import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-10';
+import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-10';
+import { PROJECTS } from './config/projects.js?v=20261213-10';
+import { KineticEngine } from './engine/kineticEngine.js?v=20261213-10';
+import { RiveController } from './engine/riveController.js?v=20261213-10';
+import { GroundDust } from './particles/groundDust.js?v=20261213-10';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-10';
+import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-10';
+import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-10';
+import { getAudioEngine } from './engine/audioEngine.js?v=20261213-10';
+import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-10';
+import { Stage2Experience } from './scenes/stage2Experience.js?v=20261213-10';
+import { DrawersController } from './ui/drawers.js?v=20261213-10';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -19,6 +18,7 @@ import { DrawersController } from './ui/drawers.js?v=20261213-9';
  */
 async function bootstrap() {
   const env = await loadEnvConfig();
+  const siteConfig = resolveSiteConfig(env);
   applyEnvToCssVariables(env);
 
   const kineticEngine = new KineticEngine(env);
@@ -48,9 +48,8 @@ async function bootstrap() {
   const webglTransitions = new WebGLTransitions(webglCanvas, env);
   const audioEngine = getAudioEngine(env);
   audioEngine.init();
-  const portalVisuals = new PortalVisuals();
-  const stage2Experience = new Stage2Experience({ env, audioEngine, portalVisuals });
-  const drawersController = new DrawersController({ audioEngine });
+  const stage2Experience = new Stage2Experience({ env, audioEngine });
+  const drawersController = new DrawersController({ audioEngine, siteConfig });
 
   riveController.setShot5BreathCallback?.(() => {
     audioEngine.triggerBreath(0);
@@ -101,7 +100,7 @@ async function bootstrap() {
   window.__CINEMA_DEBUG__ = {
     env,
     projects: PROJECTS,
-    siteConfig: SITE_CONFIG,
+    siteConfig,
     kineticEngine,
     riveController,
     wheatRivLayer,
@@ -109,27 +108,40 @@ async function bootstrap() {
     scrollDirector,
     audioEngine,
     preloaderManager,
-    portalVisuals,
     stage2Experience,
     drawersController,
   };
 
   scrollDirector.init();
 
-  // Hydrate Footer leads & actions from centralized SITE_CONFIG
+  // Hidrata Footer parametrizado via .env / siteConfig (sem X/Twitter)
+  const footerEyebrowEl = document.getElementById('footer-eyebrow');
+  const footerHeadlineEl = document.getElementById('footer-headline');
+  const footerDescEl = document.getElementById('footer-desc');
+  const footerBriefLabelEl = document.getElementById('footer-brief-label');
   const emailTextEl = document.getElementById('footer-email-text');
   const mailtoEl = document.getElementById('footer-mailto');
   const ghEl = document.getElementById('footer-link-github');
   const liEl = document.getElementById('footer-link-linkedin');
-  const xEl = document.getElementById('footer-link-x');
-  const yearEl = document.getElementById('footer-year');
+  const brandingEl = document.getElementById('footer-branding');
+  const copyrightEl = document.getElementById('footer-copyright');
 
-  if (emailTextEl) emailTextEl.textContent = SITE_CONFIG.email;
-  if (mailtoEl) mailtoEl.setAttribute('href', `mailto:${SITE_CONFIG.email}`);
-  if (ghEl) ghEl.setAttribute('href', SITE_CONFIG.githubUrl);
-  if (liEl) liEl.setAttribute('href', SITE_CONFIG.linkedinUrl);
-  if (xEl) xEl.setAttribute('href', SITE_CONFIG.xUrl);
-  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+  if (footerEyebrowEl) footerEyebrowEl.textContent = siteConfig.footerEyebrow;
+  if (footerHeadlineEl && Array.isArray(siteConfig.footerHeadlineLines)) {
+    footerHeadlineEl.replaceChildren();
+    siteConfig.footerHeadlineLines.forEach((line, idx) => {
+      if (idx > 0) footerHeadlineEl.appendChild(document.createElement('br'));
+      footerHeadlineEl.appendChild(document.createTextNode(line));
+    });
+  }
+  if (footerDescEl) footerDescEl.textContent = siteConfig.footerDescription;
+  if (footerBriefLabelEl) footerBriefLabelEl.textContent = siteConfig.footerPrimaryCta;
+  if (emailTextEl) emailTextEl.textContent = siteConfig.email.toUpperCase();
+  if (mailtoEl) mailtoEl.setAttribute('href', `mailto:${siteConfig.email}`);
+  if (ghEl) ghEl.setAttribute('href', siteConfig.githubUrl);
+  if (liEl) liEl.setAttribute('href', siteConfig.linkedinUrl);
+  if (brandingEl) brandingEl.textContent = siteConfig.footerBranding;
+  if (copyrightEl) copyrightEl.textContent = siteConfig.footerCopyright;
 
   const copyBtn = document.getElementById('footer-copy-email');
   const copyBadge = document.getElementById('footer-copy-badge');
@@ -146,10 +158,10 @@ async function bootstrap() {
       }, 2200);
 
       if (navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(SITE_CONFIG.email).catch(() => {});
+        navigator.clipboard.writeText(siteConfig.email).catch(() => {});
       } else {
         const tmp = document.createElement('textarea');
-        tmp.value = SITE_CONFIG.email;
+        tmp.value = siteConfig.email;
         tmp.setAttribute('readonly', '');
         tmp.style.position = 'fixed';
         tmp.style.opacity = '0';
@@ -175,14 +187,12 @@ async function bootstrap() {
     });
   });
 
-  // Portais circulares clicáveis também abrem Case Study ou Brief Drawer
+  // Portais circulares clicáveis (01–05) abrem o respectivo Case Study
   document.querySelectorAll('.rotary-showcase[data-project-id]').forEach((el) => {
     el.addEventListener('click', () => {
       const id = el.getAttribute('data-project-id');
       audioEngine.playOpticalHoverTick();
-      if (id === '05') {
-        drawersController.openBrief();
-      } else if (id) {
+      if (id) {
         drawersController.openCaseStudy(id);
       }
     });

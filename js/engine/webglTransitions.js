@@ -1,17 +1,14 @@
 /**
  * WebGLTransitions — Único <canvas id="webgl-transition"> WebGL sobreposto a tudo
- * - CloudDive (Ato I -> Ato II) com captura segura de origem e destino ao vivo em tempo real
- * - DarkInkWipe (Ato II -> Ato III): varredura seca e orgânica de tinta escura / fumaça obsidiana (zero fogo laranja)
- * - HeatShrink (Ato III -> Clímax Shot-6)
- * - Ink Bleed 100% Orgânico via Texturelabs (blood-masks-a.webp / blood-masks-b.webp + domain-warped fBm dissolve):
- *   contamina do canto superior esquerdo para todo o quadro até o fundo obsidiana #040406 -> Etapa 2.
+ * - CloudDive (Ato I -> Ato II), FlameWipe (Ato II -> Ato III), HeatShrink (Ato III -> Clímax Shot-6)
+ * - Ink Bleed 100% Procedural original terminando em preto puro (0,0,0) para emendar fluidamente na Etapa 2.
  */
 
 import createTransition from 'https://esm.sh/gl-transition';
 import transitions from 'https://esm.sh/gl-transitions';
-import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-9';
+import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-10';
 
-const FULLSCREEN_VERT = `
+const INK_VERT = `
 attribute vec2 a_pos;
 varying vec2 v_uv;
 void main() {
@@ -24,137 +21,9 @@ const INK_FRAG = `
 precision highp float;
 varying vec2 v_uv;
 uniform sampler2D u_from;
-uniform sampler2D u_masksA;
-uniform sampler2D u_masksB;
-uniform float u_masksReady;
 uniform float u_progress;
 uniform float u_aspect;
 uniform vec3 u_voidColor;
-
-float hash21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.23);
-  return fract(p.x * p.y);
-}
-
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  float a = hash21(i);
-  float b = hash21(i + vec2(1.0, 0.0));
-  float c = hash21(i + vec2(0.0, 1.0));
-  float d = hash21(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
-float fbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.52;
-  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-  for (int i = 0; i < 4; i++) {
-    v += a * noise(p);
-    p = rot * p * 2.04 + vec2(13.1, 7.7);
-    a *= 0.5;
-  }
-  return v;
-}
-
-vec2 rotateUv(vec2 uv, vec2 pivot, float ang) {
-  float cs = cos(ang);
-  float sn = sin(ang);
-  vec2 d = uv - pivot;
-  return vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + pivot;
-}
-
-float sampleTextureMask(vec2 uv, float ch, vec4 mA, vec4 mB) {
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
-  if (ch < 0.5) return mA.r;
-  if (ch < 1.5) return mA.g;
-  if (ch < 2.5) return mA.b;
-  if (ch < 3.5) return mA.a;
-  return mB.r;
-}
-
-void main() {
-  vec4 sceneCol = texture2D(u_from, v_uv);
-  float p = clamp(u_progress, 0.0, 1.0);
-  if (p <= 0.002) {
-    gl_FragColor = vec4(sceneCol.rgb, 1.0);
-    return;
-  }
-
-  vec2 uvAsp = vec2(v_uv.x * u_aspect, v_uv.y);
-
-  // Domain-warped fBm UV distortion para bordas fibrosas/capilares orgânicas (sem círculos geométricos)
-  vec2 q = vec2(fbm(uvAsp * 3.1 + vec2(1.7, 9.2)), fbm(uvAsp * 3.1 + vec2(8.3, 2.8)));
-  vec2 r = vec2(
-    fbm(uvAsp * 6.2 + 2.2 * q + vec2(4.1, 3.6)),
-    fbm(uvAsp * 6.2 + 2.2 * q + vec2(11.4, 5.2))
-  );
-  float capNoise = fbm(uvAsp * 8.5 + r * 2.1);
-  float fineFibers = fbm(uvAsp * 22.0 - r * 1.4);
-
-  // Origem no canto superior esquerdo (v_uv = (0, 1)) contaminando organicamente até o extremo oposto
-  vec2 warpedUv = v_uv + (q - 0.5) * 0.16 + (r - 0.5) * 0.09;
-  float distTopLeft = length(vec2(warpedUv.x * u_aspect, (1.0 - warpedUv.y)) - vec2(0.06 * u_aspect, 0.08));
-  float maxReach = length(vec2(u_aspect, 1.0)) * 1.12;
-  float normDist = distTopLeft / max(0.001, maxReach);
-
-  // Múltiplas amostragens das texturas Texturelabs empacotadas (R/G/B/A de masksA + R de masksB)
-  vec2 uv1 = clamp(rotateUv(v_uv, vec2(0.24, 0.78), -0.22) * vec2(1.05, 1.05) + (r - 0.5) * 0.08, 0.0, 1.0);
-  vec2 uv2 = clamp(rotateUv(v_uv, vec2(0.55, 0.52), 0.48) * vec2(0.95, 0.95) - (q - 0.5) * 0.09, 0.0, 1.0);
-  vec2 uv3 = clamp(rotateUv(v_uv, vec2(0.76, 0.28), -0.74) * vec2(1.12, 1.12) + (r - 0.5) * 0.07, 0.0, 1.0);
-
-  vec4 mA1 = texture2D(u_masksA, uv1);
-  vec4 mB1 = texture2D(u_masksB, uv1);
-  vec4 mA2 = texture2D(u_masksA, uv2);
-  vec4 mA3 = texture2D(u_masksA, uv3);
-
-  float rawMask = 0.0;
-  if (u_masksReady > 0.5) {
-    float splashA = sampleTextureMask(uv1, 0.0, mA1, mB1);
-    float splashB = sampleTextureMask(uv2, 2.0, mA2, mB1);
-    float splashC = sampleTextureMask(uv3, 4.0, mA3, mB1);
-    float splashD = sampleTextureMask(uv1, 1.0, mA1, mB1);
-    rawMask = max(max(splashA * 0.92, splashB * 0.88), max(splashC * 0.85, splashD * 0.80));
-  } else {
-    rawMask = smoothstep(0.25, 0.78, capNoise * 0.75 + fineFibers * 0.25);
-  }
-
-  // Avanço orgânico com pontas capilares da textura Texturelabs + fBm domain warp
-  float waveFront = pow(p, 0.92) * 1.48;
-  float inkReach = normDist - (rawMask * 0.44 + capNoise * 0.26 + fineFibers * 0.11 - 0.22);
-  float inkMask = smoothstep(waveFront + 0.06, waveFront - 0.08, inkReach);
-
-  // Respingos orgânicos secundários surgindo próximos à frente de tinta
-  float splatter = smoothstep(0.42, 0.76, rawMask) * smoothstep(normDist - 0.32, normDist + 0.04, waveFront);
-  inkMask = max(inkMask, splatter * 0.96);
-
-  inkMask *= smoothstep(0.0, 0.03, p);
-  inkMask = mix(inkMask, 1.0, smoothstep(0.91, 0.995, p));
-
-  // Aura úmida carmesim escura (#260306) na fronteira capilar antes do nanquim sólido (#040406)
-  float wetRim = smoothstep(0.08, 0.44, inkMask) * (1.0 - smoothstep(0.54, 0.92, inkMask));
-  vec3 wetCrimson = vec3(0.149, 0.012, 0.024); // #260306
-  vec3 stained = mix(sceneCol.rgb, mix(sceneCol.rgb * 0.35, wetCrimson, 0.55), wetRim * 0.82);
-
-  vec3 inkVoid = mix(vec3(0.016, 0.016, 0.024), u_voidColor, smoothstep(0.65, 1.0, p));
-  vec3 outRgb = mix(stained, inkVoid, smoothstep(0.24, 0.78, inkMask));
-
-  gl_FragColor = vec4(outRgb, 1.0);
-}
-`;
-
-const DARK_WIPE_FRAG = `
-precision highp float;
-varying vec2 v_uv;
-uniform sampler2D u_from;
-uniform sampler2D u_to;
-uniform sampler2D u_masksA;
-uniform float u_masksReady;
-uniform float u_progress;
-uniform float u_aspect;
 
 float hash21(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
@@ -179,41 +48,88 @@ float fbm(vec2 p) {
   mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
   for (int i = 0; i < 4; i++) {
     v += a * noise(p);
-    p = rot * p * 2.02 + vec2(9.2, 5.4);
+    p = rot * p * 2.04 + vec2(13.1, 7.7);
     a *= 0.5;
   }
   return v;
 }
 
+float smax(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(a, b, h) + k * h * (1.0 - h);
+}
+
+// Gota orgânica individual com contorno irregular natural de nanquim (sem recorte de grade)
+float naturalDroplet(vec2 uvAsp, vec2 centerAsp, float radius, float seed, float warpA, float warpB) {
+  vec2 delta = uvAsp - centerAsp;
+  float rot = (hash21(vec2(seed, 3.1)) - 0.5) * 1.1;
+  float cs = cos(rot);
+  float sn = sin(rot);
+  vec2 d = vec2(delta.x * cs - delta.y * sn, delta.x * sn + delta.y * cs);
+
+  float stretchX = 1.04 + hash21(vec2(seed, 9.7)) * 0.34;
+  float stretchY = 0.82 + hash21(vec2(seed, 5.4)) * 0.24;
+  d.x *= stretchX;
+  d.y *= stretchY;
+
+  float ang = atan(d.y, d.x);
+  float dist = length(d);
+
+  float shapeMod =
+    0.105 * cos(ang * 2.0 + seed * 4.3) +
+    0.058 * sin(ang * 3.0 - seed * 2.7) +
+    0.028 * cos(ang * 5.0 + warpA * 5.4);
+
+  // Deformação proporcional ao raio para gotinhas pequenas manterem silhueta limpa e natural
+  float edgeWarp = (warpA * 0.055 + warpB * 0.024) * smoothstep(0.0, 0.22, radius + 0.02);
+  float organicDist = dist * (1.0 + shapeMod) - edgeWarp;
+  return smoothstep(radius + 0.012, radius - 0.008, organicDist);
+}
+
 void main() {
+  vec4 sceneCol = texture2D(u_from, v_uv);
+
   float p = clamp(u_progress, 0.0, 1.0);
   vec2 uvAsp = vec2(v_uv.x * u_aspect, v_uv.y);
 
-  float smoke = fbm(uvAsp * 3.8 + vec2(p * 1.4, -p * 0.9));
-  float fine = fbm(uvAsp * 11.0 - vec2(smoke * 1.3));
-  float texSplash = u_masksReady > 0.5
-    ? texture2D(u_masksA, clamp(v_uv + (smoke - 0.5) * 0.08, 0.0, 1.0)).g
-    : smoke;
+  vec2 q = vec2(fbm(uvAsp * 4.2), fbm(uvAsp * 4.2 + vec2(4.7, 2.1)));
+  float warpA = fbm(uvAsp * 6.0 + q * 1.8);
+  float warpB = fbm(uvAsp * 14.0 - q * 1.1);
 
-  // Varredura diagonal seca e densa em fumaça obsidiana/nanquim (da base-dir para topo-esq)
-  float diag = (v_uv.x * 0.38 + (1.0 - v_uv.y) * 0.62);
-  float field = diag - (smoke * 0.24 + fine * 0.12 + texSplash * 0.18 - 0.22);
-  float front = mix(-0.22, 1.24, smoothstep(0.0, 1.0, p));
+  float maxReach = max(u_aspect, 1.0) * 1.05;
+  float inkMask = 0.0;
 
-  float revealTo = smoothstep(front + 0.09, front - 0.10, field);
-  float bandDark = smoothstep(front + 0.18, front + 0.01, field) * (1.0 - smoothstep(front - 0.02, front - 0.20, field));
+  for (int i = 0; i < 22; i++) {
+    float fi = float(i);
+    float seed = fi * 2.13 + 0.51;
+    float rx = hash21(vec2(fi * 3.17, 11.9));
+    float ry = hash21(vec2(fi * 7.43, 23.1));
+    float rSize = hash21(vec2(fi * 5.21, 31.7));
 
-  // Leve parallax anamórfico seco na saída e entrada
-  vec2 fromUv = clamp(v_uv + vec2(0.0, -p * 0.025), 0.0, 1.0);
-  vec2 toUv = clamp(v_uv + vec2(0.0, (1.0 - p) * 0.025), 0.0, 1.0);
-  vec3 fromCol = texture2D(u_from, fromUv).rgb;
-  vec3 toCol = texture2D(u_to, toUv).rgb;
+    float spreadX = mix(0.05, 0.95, rx) * u_aspect;
+    float spreadY = fi < 8.0 ? mix(0.50, 0.94, ry) : mix(0.06, 0.94, ry);
 
-  vec3 base = mix(fromCol, toCol, revealTo);
-  vec3 obsidianSmoke = mix(vec3(0.016, 0.016, 0.024), vec3(0.141, 0.016, 0.027), fine * 0.45);
-  vec3 outCol = mix(base, obsidianSmoke, bandDark * 0.92);
+    float spawnT = (fi / 22.0) * 0.38 + hash21(vec2(fi, 41.3)) * 0.05;
+    float localP = clamp((p - spawnT) / max(0.28, 0.94 - spawnT), 0.0, 1.0);
 
-  gl_FragColor = vec4(outCol, 1.0);
+    float dropInit = (0.010 + rSize * 0.026) * smoothstep(0.0, 0.16, localP);
+    float stainBloom = pow(localP, 2.35) * maxReach * (0.42 + rSize * 0.46);
+    float radius = dropInit + stainBloom;
+
+    if (localP > 0.001) {
+      float drop = naturalDroplet(uvAsp, vec2(spreadX, spreadY), radius, seed, warpA, warpB);
+      inkMask = smax(inkMask, drop, 0.045);
+    }
+  }
+
+  inkMask *= smoothstep(0.0, 0.02, p);
+  inkMask = mix(inkMask, 1.0, smoothstep(0.92, 0.995, p));
+
+  float wetRim = smoothstep(0.10, 0.46, inkMask) * (1.0 - smoothstep(0.56, 0.94, inkMask));
+  vec3 tintedScene = mix(sceneCol.rgb, sceneCol.rgb * 0.45, wetRim * 0.65);
+  vec3 outRgb = mix(tintedScene, u_voidColor, smoothstep(0.22, 0.78, inkMask));
+
+  gl_FragColor = vec4(outRgb, 1.0);
 }
 `;
 
@@ -240,16 +156,13 @@ export class WebGLTransitions {
     this.tempCtx = this.tempCanvas.getContext('2d');
 
     this.cloudDive = null;
-    this.darkWipeProgram = null;
+    this.flameWipe = null;
     this.heatShrink = null;
     this.inkProgram = null;
     this.triBuffer = null;
 
     this.fromTex = null;
     this.toTex = null;
-    this.inkMasksATex = null;
-    this.inkMasksBTex = null;
-    this.masksLoadedCount = 0;
 
     this.capturedFromKey = null;
     this.capturedToKey = null;
@@ -278,12 +191,19 @@ export class WebGLTransitions {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     const cloudDiveDef = transitions.find((t) => t.name === 'CloudDive');
+    const flameWipeDef = transitions.find((t) => t.name === 'FlameWipe');
     const heatShrinkDef = transitions.find((t) => t.name === 'HeatShrink');
 
     if (cloudDiveDef) {
       this.cloudDive = createTransition(gl, cloudDiveDef, { resizeMode: 'cover' });
     } else {
       console.warn('[WebGLTransitions] Shader CloudDive não encontrado em gl-transitions.');
+    }
+
+    if (flameWipeDef) {
+      this.flameWipe = createTransition(gl, flameWipeDef, { resizeMode: 'cover' });
+    } else {
+      console.warn('[WebGLTransitions] Shader FlameWipe não encontrado em gl-transitions.');
     }
 
     if (heatShrinkDef) {
@@ -293,28 +213,24 @@ export class WebGLTransitions {
     }
 
     this.inkProgram = this.compileInkProgram(gl);
-    this.darkWipeProgram = this.compileDarkWipeProgram(gl);
     this.fromTex = this.createTextureWrapper(gl);
     this.toTex = this.createTextureWrapper(gl);
-    this.inkMasksATex = this.createTextureWrapper(gl, new Uint8Array([255, 255, 255, 255]));
-    this.inkMasksBTex = this.createTextureWrapper(gl, new Uint8Array([255, 255, 255, 255]));
-    this.loadInkMaskTextures();
   }
 
-  compileShaderProgram(gl, vertSrc, fragSrc, label) {
+  compileInkProgram(gl) {
     const compile = (type, src) => {
       const sh = gl.createShader(type);
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        console.error(`[WebGLTransitions] ${label} shader error:`, gl.getShaderInfoLog(sh));
+        console.error('[WebGLTransitions] Ink shader error:', gl.getShaderInfoLog(sh));
         return null;
       }
       return sh;
     };
 
-    const vs = compile(gl.VERTEX_SHADER, vertSrc);
-    const fs = compile(gl.FRAGMENT_SHADER, fragSrc);
+    const vs = compile(gl.VERTEX_SHADER, INK_VERT);
+    const fs = compile(gl.FRAGMENT_SHADER, INK_FRAG);
     if (!vs || !fs) return null;
 
     const prog = gl.createProgram();
@@ -323,59 +239,20 @@ export class WebGLTransitions {
     gl.bindAttribLocation(prog, 0, 'a_pos');
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error(`[WebGLTransitions] ${label} link error:`, gl.getProgramInfoLog(prog));
+      console.error('[WebGLTransitions] Ink link error:', gl.getProgramInfoLog(prog));
       return null;
     }
-    return prog;
-  }
-
-  compileInkProgram(gl) {
-    const prog = this.compileShaderProgram(gl, FULLSCREEN_VERT, INK_FRAG, 'Ink');
-    if (!prog) return null;
 
     return {
       program: prog,
       uFrom: gl.getUniformLocation(prog, 'u_from'),
-      uMasksA: gl.getUniformLocation(prog, 'u_masksA'),
-      uMasksB: gl.getUniformLocation(prog, 'u_masksB'),
-      uMasksReady: gl.getUniformLocation(prog, 'u_masksReady'),
       uProgress: gl.getUniformLocation(prog, 'u_progress'),
       uAspect: gl.getUniformLocation(prog, 'u_aspect'),
       uVoidColor: gl.getUniformLocation(prog, 'u_voidColor'),
     };
   }
 
-  compileDarkWipeProgram(gl) {
-    const prog = this.compileShaderProgram(gl, FULLSCREEN_VERT, DARK_WIPE_FRAG, 'DarkWipe');
-    if (!prog) return null;
-
-    return {
-      program: prog,
-      uFrom: gl.getUniformLocation(prog, 'u_from'),
-      uTo: gl.getUniformLocation(prog, 'u_to'),
-      uMasksA: gl.getUniformLocation(prog, 'u_masksA'),
-      uMasksReady: gl.getUniformLocation(prog, 'u_masksReady'),
-      uProgress: gl.getUniformLocation(prog, 'u_progress'),
-      uAspect: gl.getUniformLocation(prog, 'u_aspect'),
-    };
-  }
-
-  loadInkMaskTextures() {
-    const load = (url, targetWrapper) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => {
-        if (!this.gl || !targetWrapper) return;
-        this.uploadTexture(targetWrapper, img, img.naturalWidth || img.width, img.naturalHeight || img.height);
-        this.masksLoadedCount += 1;
-      };
-      img.src = url;
-    };
-    load('public/textures/blood-masks-a.webp', this.inkMasksATex);
-    load('public/textures/blood-masks-b.webp', this.inkMasksBTex);
-  }
-
-  createTextureWrapper(gl, initialRgba = null) {
+  createTextureWrapper(gl) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -391,7 +268,7 @@ export class WebGLTransitions {
       0,
       gl.RGBA,
       gl.UNSIGNED_BYTE,
-      initialRgba || new Uint8Array([10, 11, 14, 255])
+      new Uint8Array([0, 0, 0, 255])
     );
 
     return {
@@ -812,7 +689,7 @@ export class WebGLTransitions {
   }
 
   isTransitionActive() {
-    return this.visible && (this.activeMode === 'gl' || this.activeMode === 'darkWipe') && this.lastGlArgs !== null;
+    return this.visible && this.activeMode === 'gl' && this.lastGlArgs !== null;
   }
 
   ensureFromCaptured(key, fromScene) {
@@ -827,10 +704,6 @@ export class WebGLTransitions {
   redrawLiveDestination() {
     if (!this.isTransitionActive() || !this.lastGlArgs) return;
     const { kind, key, fromScene, toScene, progress, params } = this.lastGlArgs;
-    if (kind === 'darkWipe') {
-      this.renderDarkWipe(key, fromScene, toScene, progress);
-      return;
-    }
     this.renderGlTransition(kind, key, fromScene, toScene, progress, params);
   }
 
@@ -838,6 +711,7 @@ export class WebGLTransitions {
     const gl = this.gl;
     let runner = null;
     if (kind === 'cloudDive') runner = this.cloudDive;
+    else if (kind === 'flameWipe') runner = this.flameWipe;
     else if (kind === 'heatShrink') runner = this.heatShrink;
     if (!gl || !runner) return;
 
@@ -863,31 +737,6 @@ export class WebGLTransitions {
     );
   }
 
-  renderDarkWipe(key, fromScene, toScene, progress) {
-    const gl = this.gl;
-    const prog = this.darkWipeProgram;
-    if (!gl || !prog) return;
-
-    this.show();
-    this.activeMode = 'darkWipe';
-    this.lastGlArgs = { kind: 'darkWipe', key, fromScene, toScene, progress, params: {} };
-
-    this.ensureFromCaptured(key, fromScene);
-    this.captureScene(toScene, this.toCanvas, this.toCtx);
-    this.uploadTexture(this.toTex, this.toCanvas, this.toCanvas.width, this.toCanvas.height);
-
-    this.bindVertexAttrib();
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.useProgram(prog.program);
-    gl.uniform1i(prog.uFrom, this.fromTex.bind(0));
-    gl.uniform1i(prog.uTo, this.toTex.bind(1));
-    gl.uniform1i(prog.uMasksA, this.inkMasksATex.bind(2));
-    gl.uniform1f(prog.uMasksReady, this.masksLoadedCount >= 1 ? 1.0 : 0.0);
-    gl.uniform1f(prog.uProgress, Math.max(0, Math.min(1, progress)));
-    gl.uniform1f(prog.uAspect, this.width / Math.max(1, this.height));
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
-
   renderInkBleed(fromScene, progress) {
     const gl = this.gl;
     const prog = this.inkProgram;
@@ -903,12 +752,9 @@ export class WebGLTransitions {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.useProgram(prog.program);
     gl.uniform1i(prog.uFrom, this.fromTex.bind(0));
-    gl.uniform1i(prog.uMasksA, this.inkMasksATex.bind(1));
-    gl.uniform1i(prog.uMasksB, this.inkMasksBTex.bind(2));
-    gl.uniform1f(prog.uMasksReady, this.masksLoadedCount >= 2 ? 1.0 : 0.0);
     gl.uniform1f(prog.uProgress, Math.max(0, Math.min(1, progress)));
     gl.uniform1f(prog.uAspect, this.width / Math.max(1, this.height));
-    gl.uniform3f(prog.uVoidColor, 4 / 255, 4 / 255, 6 / 255);
+    gl.uniform3f(prog.uVoidColor, 0.0, 0.0, 0.0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

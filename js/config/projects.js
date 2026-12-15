@@ -1,115 +1,172 @@
 // @ts-check
 /**
- * ProjectsConfig — Cases reais e capacidades flagship da Sens Labs (Portais 01 a 05).
+ * ProjectsConfig — Os 5 Cases Reais da Sens Labs (Portais 01 a 05).
  */
 
 /**
  * @typedef {Object} ProjectItem
  * @property {string} id
+ * @property {string} cardCategory
  * @property {string} title
- * @property {string} category
- * @property {string} subtitle
- * @property {string} summary
- * @property {string[]} tags
+ * @property {string} cardSubtitle
+ * @property {string} cardDescription
+ * @property {string} eyebrow
+ * @property {string} caseCategory
+ * @property {string} caseSubtitle
  * @property {string} challenge
  * @property {string} architecture
- * @property {string[]} stack
+ * @property {string[]} tags
  * @property {string} outcome
- * @property {string} liveUrl
- * @property {string} liveLabel
- * @property {'doccerto' | 'orcaexato' | 'glosazero' | 'webgllab' | 'initiate'} visualTheme
- * @property {boolean} [isCta]
+ * @property {string} primaryCta
+ * @property {string} secondaryCta
+ * @property {string} sourceUrl
+ * @property {string} briefCategory
  */
 
 /** @type {readonly ProjectItem[]} */
 export const PROJECTS = Object.freeze([
   Object.freeze({
     id: '01',
-    title: 'DOCCERTO',
-    category: 'AI & AUTOMATION SAAS',
-    subtitle: 'INTELLIGENT DOCUMENT ENGINE',
-    summary: 'INTELLIGENT DOCUMENT ENGINE — AUTOMATED EXTRACTION, VALIDATION & WORKFLOWS.',
-    tags: ['AI PIPELINE', 'OCR', 'AUTOMATION', 'FULL-STACK'],
+    cardCategory: 'HEALTHCARE TECHNOLOGY',
+    title: 'GLOSAZERO',
+    cardSubtitle: 'INTELLIGENT DOCUMENT ENGINE',
+    cardDescription:
+      'A deterministic healthcare billing platform engineered to reconcile TISS records, detect silent omissions and underpayments, and automate structured claim appeals.',
+    eyebrow: '01 // CASE STUDY',
+    caseCategory: 'HEALTHCARE TECHNOLOGY & ENTERPRISE SAAS',
+    caseSubtitle: 'DETERMINISTIC BILLING AUDIT ENGINE',
     challenge:
-      'Enterprises processing thousands of heterogeneous PDFs, invoices, and compliance filings struggled with fragile manual triage and brittle regex parsers that broke whenever vendor layouts changed.',
+      'Healthcare billing operations involve complex TISS records, inconsistent XML structures and financial discrepancies. Manual reconciliation makes it difficult to identify silent omissions, underpayments and incorrect claim denials.',
     architecture:
-      'Designed an asynchronous FastAPI ingestion pipeline orchestrating multi-stage OCR normalization, LLM structured extraction with deterministic schema validation, confidence scoring queues, and an instant human-in-the-loop review workbench.',
-    stack: ['Python / FastAPI', 'Structured LLM Extraction', 'PostgreSQL', 'Worker Queues', 'TypeScript UI'],
+      'Engineered a full-stack auditing platform using FastAPI and SQLModel, with structured persistence and tolerant XML processing. Implemented deterministic financial calculations using integer-based currency values, automated discrepancy detection and structured TISS appeal generation.',
+    tags: [
+      'PYTHON / FASTAPI',
+      'POSTGRESQL / SQLMODEL',
+      'XML PROCESSING',
+      'FINANCIAL VALIDATION',
+      'NEXT.JS',
+    ],
     outcome:
-      'Reduced document verification cycle times by over 80% while delivering auditable extraction traces and zero-touch routing for high-confidence batches.',
-    liveUrl: 'https://github.com/joaosens',
-    liveLabel: 'REQUEST ARCHITECTURE WALKTHROUGH',
-    visualTheme: 'doccerto',
+      'A deterministic auditing workflow capable of identifying billing discrepancies, tracing financial inconsistencies and generating structured technical documentation for claim appeals.',
+    primaryCta: 'REQUEST SIMILAR BUILD',
+    secondaryCta: 'EXPLORE SOURCE CODE',
+    sourceUrl: 'https://github.com/joaosens/GlosaZero',
+    briefCategory: 'FULL-STACK SAAS / WEB APPLICATION',
   }),
   Object.freeze({
     id: '02',
+    cardCategory: 'MANUFACTURING TECHNOLOGY',
     title: 'ORCAEXATO',
-    category: 'FULL-STACK WEB PRODUCT',
-    subtitle: 'PRECISION QUOTING PLATFORM',
-    summary: 'PRECISION QUOTING PLATFORM — PARAMETRIC PRICING ENGINE & COMMERCIAL PIPELINE.',
-    tags: ['PRICING ENGINE', 'SAAS', 'REAL-TIME', 'UX ARCHITECTURE'],
+    cardSubtitle: 'INTELLIGENT MANUFACTURING PRICING',
+    cardDescription:
+      'A configurable CPQ system for custom manufacturing, combining material optimization, margin enforcement and automated commercial proposals.',
+    eyebrow: '02 // CASE STUDY',
+    caseCategory: 'MANUFACTURING TECHNOLOGY & CPQ SYSTEMS',
+    caseSubtitle: 'CONFIGURABLE PRICING & QUOTATION ENGINE',
     challenge:
-      'Technical and engineering sales teams relied on disconnected spreadsheets to price multi-variable proposals, causing margin leakage, slow quote turnarounds, and version-control errors.',
+      'Custom manufacturing businesses face complex pricing operations involving variable dimensions, material costs, production rules and profit margins. Manual quotation processes make pricing inconsistent and material utilization difficult to optimize.',
     architecture:
-      'Engineered a parametric calculation core backed by PostgreSQL rule matrices, real-time margin guardrails, automated PDF proposal rendering, and role-scoped approval workflows built for low-latency field quoting.',
-    stack: ['FastAPI / Python', 'PostgreSQL', 'Parametric Rule Engine', 'PDF Compiler', 'Docker / Caddy'],
+      'Developed a full-stack CPQ platform with a FastAPI backend and React interface. Implemented configurable pricing formulas through a safe AST-based evaluator, deterministic calculations using integer currency and millimeter-based dimensions, margin enforcement, bill of materials generation and 2D guillotine cutting optimization.',
+    tags: [
+      'PYTHON / FASTAPI',
+      'REACT / TYPESCRIPT',
+      'POSTGRESQL / SQLMODEL',
+      'CPQ ENGINE',
+      'MATERIAL OPTIMIZATION',
+    ],
     outcome:
-      'Cut proposal generation from hours to under three minutes while enforcing consistent gross-margin floors across every commercial rep.',
-    liveUrl: 'https://github.com/joaosens',
-    liveLabel: 'REQUEST LIVE DEMO',
-    visualTheme: 'orcaexato',
+      'An integrated quotation engine that connects configurable pricing rules, material optimization and commercial proposal generation within a structured manufacturing workflow.',
+    primaryCta: 'REQUEST SIMILAR BUILD',
+    secondaryCta: 'EXPLORE SOURCE CODE',
+    sourceUrl: 'https://github.com/joaosens/OrcaExato',
+    briefCategory: 'FULL-STACK SAAS / WEB APPLICATION',
   }),
   Object.freeze({
     id: '03',
-    title: 'GLOSAZERO / RECUPERASIMPLES',
-    category: 'REVENUE RECOVERY & COMPLIANCE',
-    subtitle: 'AUDIT & RECOVERY ARCHITECTURE',
-    summary: 'REVENUE RECOVERY & COMPLIANCE ARCHITECTURE — AUTOMATED FISCAL & BILLING AUDIT.',
-    tags: ['COMPLIANCE', 'REVENUE OPS', 'DATA PIPELINE', 'AUDIT'],
+    cardCategory: 'DATA ENGINEERING',
+    title: 'DATAFORGE',
+    cardSubtitle: 'END-TO-END DATA INFRASTRUCTURE',
+    cardDescription:
+      'A complete Medallion architecture transforming raw e-commerce datasets into validated analytical models, dimensional warehouses and business intelligence.',
+    eyebrow: '03 // CASE STUDY',
+    caseCategory: 'DATA ENGINEERING & INFRASTRUCTURE',
+    caseSubtitle: 'ORCHESTRATED ANALYTICAL DATA PLATFORM',
     challenge:
-      'High-volume billing and tax regimes silently leak recurring revenue through unnoticed disallowances (glosas), misclassified NCM/CFOP rules, and missed recovery deadlines.',
+      'Raw e-commerce datasets contain inconsistent structures, missing values and fragmented information. Without reliable ingestion, validation and transformation layers, analytical workloads become difficult to maintain and trust.',
     architecture:
-      'Built a deterministic cross-ledger reconciliation engine ingesting XML/SPED batches, flagging divergence signatures in real time, and packaging ready-to-file recovery dossiers with full cryptographic audit trails.',
-    stack: ['Python Data Pipelines', 'PostgreSQL', 'Compliance Rule Graph', 'FastAPI', 'Automated Dossiers'],
+      'Designed an end-to-end data pipeline implementing Bronze, Silver and Gold processing layers. Apache Airflow orchestrates ingestion and transformation workflows, while Great Expectations provides data quality validation. PostgreSQL serves as the analytical warehouse, structured around dimensional Star Schema modeling, with Parquet supporting analytical data storage.',
+    tags: [
+      'PYTHON / SQL',
+      'APACHE AIRFLOW 3',
+      'POSTGRESQL',
+      'GREAT EXPECTATIONS',
+      'MEDALLION ARCHITECTURE',
+      'PARQUET',
+    ],
     outcome:
-      'Surfaced trapped recoverable credits within the first audit pass and turned reactive billing firefighting into continuous automated compliance.',
-    liveUrl: 'https://github.com/joaosens',
-    liveLabel: 'REQUEST AUDIT OVERVIEW',
-    visualTheme: 'glosazero',
+      'A reproducible data engineering pipeline that transforms raw e-commerce data into validated analytical assets, supported by orchestration, data quality controls and dimensional modeling.',
+    primaryCta: 'REQUEST SIMILAR BUILD',
+    secondaryCta: 'EXPLORE SOURCE CODE',
+    sourceUrl: 'https://github.com/joaosens/DataforgeEndToEnd',
+    briefCategory: 'DATA ENGINEERING / INFRASTRUCTURE',
   }),
   Object.freeze({
     id: '04',
-    title: 'CREATIVE WEBGL & AUDIO LAB',
-    category: 'INTERACTIVE ENGINEERING',
-    subtitle: 'THREE.JS, GLSL SHADERS & WEB AUDIO',
-    summary: 'THREE.JS, CUSTOM GLSL SHADERS, RIVE WASM & REAL-TIME WEB AUDIO ENGINEERING.',
-    tags: ['THREE.JS', 'GLSL', 'RIVE WASM', 'WEB AUDIO API'],
+    cardCategory: 'AI & AUTOMATION SYSTEMS',
+    title: 'CONTENT AI TECH',
+    cardSubtitle: 'AUTONOMOUS AUDIOVISUAL PRODUCTION',
+    cardDescription:
+      'An AI-powered production pipeline connecting trend ingestion, LLM-based scripting, audiovisual direction, speech synchronization and automated rendering.',
+    eyebrow: '04 // CASE STUDY',
+    caseCategory: 'AI SYSTEMS & AUDIOVISUAL AUTOMATION',
+    caseSubtitle: 'AUTONOMOUS CONTENT PRODUCTION ENGINE',
     challenge:
-      'Most interactive brand sites sacrifice frame pacing or sound design under heavy React bundles, breaking immersion on standard laptops and mobile viewports.',
+      'Audiovisual production involves disconnected workflows across research, scripting, creative direction, voice generation and video rendering. Coordinating these stages manually introduces operational friction and makes repeatable production difficult.',
     architecture:
-      'Built zero-bloat vanilla ES engines pairing single-draw-call Three.js instancing, custom domain-warped GLSL shaders, Rive state machines synced to GSAP ScrollTrigger, and procedural Web Audio Foley.',
-    stack: ['Three.js WebGL', 'Custom GLSL', 'Web Audio API', 'Rive WASM', 'GSAP ScrollTrigger'],
+      'Engineered a multi-stage orchestration pipeline connecting automated trend ingestion, LLM-driven scriptwriting, AI-assisted art direction and speech synthesis. A structured storyboard workflow supports human approval before dispatching validated production data to a Remotion-based rendering engine.',
+    tags: [
+      'TYPESCRIPT',
+      'LLM ORCHESTRATION',
+      'GROQ',
+      'ELEVENLABS',
+      'REMOTION',
+      'AUTOMATED WORKFLOWS',
+    ],
     outcome:
-      'Sustained 60fps narrative pacing and tactile audio-visual synchronization with sub-20KB core orchestration overhead.',
-    liveUrl: 'https://github.com/joaosens',
-    liveLabel: 'INSPECT TECHNICAL BREAKDOWN',
-    visualTheme: 'webgllab',
+      'A modular audiovisual production pipeline that connects research, narrative generation, voice synthesis and automated rendering through structured orchestration and human approval.',
+    primaryCta: 'BUILD AN AI PRODUCTION SYSTEM',
+    secondaryCta: 'EXPLORE SOURCE CODE',
+    sourceUrl: 'https://github.com/joaosens/ContentAITech',
+    briefCategory: 'AI-POWERED AUDIOVISUAL PRODUCTION',
   }),
   Object.freeze({
     id: '05',
-    title: 'INITIATE A PROJECT',
-    category: 'DIRECT STUDIO ENGAGEMENT',
-    subtitle: 'CUSTOM SAAS, AI SYSTEMS & FLAGSHIP WEB',
-    summary: 'COMMISSION AN AI SYSTEM, SAAS PRODUCT OR FLAGSHIP INTERACTIVE EXPERIENCE.',
-    tags: ['PRODUCT STUDIO', 'AI', 'WEBGL', 'HIGH-TICKET'],
-    challenge: '',
-    architecture: '',
-    stack: [],
-    outcome: '',
-    liveUrl: '',
-    liveLabel: 'START A PROJECT BRIEF',
-    visualTheme: 'initiate',
-    isCta: true,
+    cardCategory: 'AI & AUTOMATION SAAS',
+    title: 'DOCCERTO',
+    cardSubtitle: 'INTELLIGENT DOCUMENT PROCESSING',
+    cardDescription:
+      'A multi-tenant document processing platform combining automated quality inspection, compliance rules, audit trails and secure document handling.',
+    eyebrow: '05 // CASE STUDY',
+    caseCategory: 'DOCUMENT INTELLIGENCE & ENTERPRISE SAAS',
+    caseSubtitle: 'INTELLIGENT DOCUMENT PROCESSING ENGINE',
+    challenge:
+      'Businesses processing large volumes of heterogeneous documents face operational bottlenecks caused by poor image quality, expired files, password-protected PDFs and inconsistent document submissions. Manual verification makes compliance and traceability difficult to maintain.',
+    architecture:
+      'Developed a multi-tenant document processing platform using FastAPI, Pydantic and SQLModel. Implemented automated document quality inspection, compliance validation, image processing, structured audit trails and SHA-256-based audit documentation, with controlled document lifecycle and LGPD-oriented data retention.',
+    tags: [
+      'PYTHON / FASTAPI',
+      'NEXT.JS / TYPESCRIPT',
+      'PYDANTIC / SQLMODEL',
+      'DOCUMENT PROCESSING',
+      'MULTI-TENANCY',
+      'DOCKER',
+    ],
+    outcome:
+      'A structured document intelligence workflow combining automated quality checks, compliance validation, traceable audit records and controlled document handling.',
+    primaryCta: 'REQUEST SIMILAR BUILD',
+    secondaryCta: 'EXPLORE SOURCE CODE',
+    sourceUrl: 'https://github.com/joaosens/DocCerto',
+    briefCategory: 'AI & AUTOMATION SYSTEMS',
   }),
 ]);
 

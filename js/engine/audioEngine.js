@@ -9,7 +9,7 @@
  * - Submersão progressiva no Ink VFX (20000 -> 160 Hz, gain 1.0 -> 0.06) e retorno na Etapa 2
  */
 
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-9';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-10';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const clamp01 = (value) => clamp(value, 0, 1);

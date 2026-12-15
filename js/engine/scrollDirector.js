@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-9';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-10';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,
@@ -961,7 +961,8 @@ export class ScrollDirector {
       this.mouseFrozen = true;
       return;
     }
-    this.rawProgress = clamp01(rawP);
+    const safeRawP = Number.isFinite(rawP) ? rawP : 0;
+    this.rawProgress = clamp01(safeRawP);
     const p = this.resolveEffectiveProgress(this.rawProgress);
     this.progress = p;
     this.mouseFrozen = false;
@@ -1031,21 +1032,34 @@ export class ScrollDirector {
       this.applyAct2State(p2, impactP, burningActive);
       this.audio?.updateTimelineState({ region: 'act2', burningActive });
     } else if (p < S.flameWipe.end) {
-      // Transição DarkInkWipe seca/orgânica (substitui fogo laranja por varredura de fumaça/tinta obsidiana)
-      this.lastRegion = 'trans-darkWipe';
+      // Transição WebGL FlameWipe original (Ato II -> Ato III): origem congelada + destino AO VIVO
+      this.lastRegion = 'trans-flameWipe';
       this.mouseFrozen = true;
       this.applyAct2State(1, 1, true);
       this.setActiveScene('scene-act2', ['scene-act3']);
       this.webgl.ensureFromCaptured('act2-to-act3', this.scenes.act2);
 
       this.setActiveScene('scene-act3');
-      this.setEmberPlaying(false);
+      this.setEmberPlaying(true);
       this.applyPortfolioState(0, false);
       this.applyAct3State(0, 0, true);
 
       const t = (p - S.flameWipe.start) / S.flameWipe.len;
-      this.webgl.renderDarkWipe('act2-to-act3', this.scenes.act2, this.scenes.act3, t);
-      this.audio?.updateTimelineState({ region: 'trans-darkWipe', transitionProgress: t });
+      this.webgl.renderGlTransition(
+        'flameWipe',
+        'act2-to-act3',
+        this.scenes.act2,
+        this.scenes.act3,
+        t,
+        {
+          direction: [0, 1],
+          height: Number(this.env.FLAMEWIPE_HEIGHT) || 0.44,
+          scorch: Number(this.env.FLAMEWIPE_SCORCH) || 0.75,
+          glow: Number(this.env.FLAMEWIPE_GLOW) || 0.72,
+          color: [1.0, 0.36, 0.06],
+        }
+      );
+      this.audio?.updateTimelineState({ region: 'trans-flameWipe', transitionProgress: t });
     } else if (p < S.heatShrink.start) {
       // Ato III: tronco 1/3 -> 5/6 e depois ciclos autônomos de folhas
       this.lastRegion = 'act3-shot5';
@@ -1118,7 +1132,7 @@ export class ScrollDirector {
 
       this.applyAct4State(1);
       const tInk = (p - S.ink.start) / S.ink.len;
-      this.applyPortfolioState(0, tInk >= 0.88);
+      this.applyPortfolioState(0, tInk >= 0.90);
       this.webgl.renderInkBleed(this.scenes.act4, tInk);
       this.audio?.updateTimelineState({ region: 'ink', inkProgress: tInk });
     } else {

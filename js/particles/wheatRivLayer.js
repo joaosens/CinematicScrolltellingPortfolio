@@ -1,4 +1,4 @@
-import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-9';
+import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-10';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
