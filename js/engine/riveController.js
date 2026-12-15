@@ -6,7 +6,7 @@
  *   eliminando 100% a watermark inicial "R I V E".
  */
 
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-13';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-15';
 
 const SHOT5_BREATH_PERIOD_SEC = 240 / 60; // LinearAnimation WindAndHeavyBreath: 240 frames @ 60fps
 
@@ -147,7 +147,7 @@ export class RiveController {
           const start = performance.now();
           const check = () => {
             const allDone = addedEntries.every(
-              (e) => !e.loaded || (e.virtualTime >= 3.6 && e.realPlayMs >= 700)
+              (e) => !e.loaded || (e.warmedUp && e.virtualTime >= 3.6 && e.realPlayMs >= 2600)
             );
             if (allDone || performance.now() - start >= 2400) {
               resolve();
@@ -210,8 +210,8 @@ export class RiveController {
       await new Promise((resolve) => {
         const start = performance.now();
         const check = () => {
-          const allDone = sceneEntries.every((e) => e.virtualTime >= 3.6 && e.realPlayMs >= 700);
-          if (allDone || performance.now() - start >= 2200) {
+          const allDone = sceneEntries.every((e) => e.virtualTime >= 3.6 && e.realPlayMs >= 2600);
+          if (allDone || performance.now() - start >= 5500) {
             resolve();
             return;
           }
@@ -228,7 +228,7 @@ export class RiveController {
     return new Promise((resolve) => {
       const start = performance.now();
       const check = () => {
-        if ((entry.virtualTime >= 4.0 && entry.realPlayMs >= 700) || performance.now() - start >= 2600) {
+        if ((entry.virtualTime >= 3.6 && entry.realPlayMs >= 2600) || performance.now() - start >= 6000) {
           requestAnimationFrame(() =>
             requestAnimationFrame(() => {
               entry.warmedUp = true;
@@ -306,7 +306,8 @@ export class RiveController {
             if (typeof riveInstance.advanceAndReportChanges === 'function') {
               const origAdvance = riveInstance.advanceAndReportChanges.bind(riveInstance);
               riveInstance.advanceAndReportChanges = (elapsedTime, time) => {
-                const readyToPause = entry.warmedUp === true && entry.virtualTime >= 4.0;
+                const readyToPause =
+                  entry.warmedUp === true && entry.virtualTime >= 3.6 && entry.realPlayMs >= 2600;
                 // Shot-5 mantém cadência natural 1.0x após warmup para sincronia milimétrica com deep-breath.mp3
                 const mult =
                   this.isWarmingUp || !readyToPause
@@ -340,7 +341,8 @@ export class RiveController {
                 if (
                   !this.isWarmingUp &&
                   entry.warmedUp === true &&
-                  entry.virtualTime >= 4.0 &&
+                  entry.virtualTime >= 3.6 &&
+                  entry.realPlayMs >= 2600 &&
                   !entry.isPaused &&
                   (this.idleBehindPreloader || (entry.sceneId && !this.activeSceneIds.has(entry.sceneId)))
                 ) {
@@ -385,7 +387,8 @@ export class RiveController {
       const entry = this.entries[i];
       if (!entry.loaded || !entry.instance) continue;
 
-      const readyToPause = entry.warmedUp === true && entry.virtualTime >= 4.0;
+      const readyToPause =
+        entry.warmedUp === true && entry.virtualTime >= 3.6 && entry.realPlayMs >= 2600;
       const shouldPlay =
         !readyToPause ||
         (!this.idleBehindPreloader && (!entry.sceneId || this.activeSceneIds.has(entry.sceneId)));

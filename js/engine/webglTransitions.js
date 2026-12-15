@@ -4,7 +4,7 @@
  * - Ink Bleed 100% Procedural original terminando em preto puro (0,0,0) para emendar fluidamente na Etapa 2.
  */
 
-import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-13';
+import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-15';
 
 const INK_VERT = `
 attribute vec2 a_pos;
