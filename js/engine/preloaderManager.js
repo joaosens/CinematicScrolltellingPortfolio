@@ -10,10 +10,10 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const clamp01 = (v) => clamp(v, 0, 1);
 
 const BUCKET_WEIGHTS = Object.freeze({
-  fonts: 0.1,
-  rive: 0.45,
-  audio: 0.25,
-  models: 0.2,
+  fonts: 0.15,
+  rive: 0.55,
+  audio: 0.30,
+  models: 0,
 });
 
 const MODEL_ASSETS = Object.freeze([
@@ -147,13 +147,18 @@ export class PreloaderManager {
   }
 
   async loadRive() {
-    await this.riveController.init((frac) => this.setBucket('rive', frac));
+    await this.riveController.init((frac) => this.setBucket('rive', frac), {
+      selector: '#scene-act1 [data-rive-src]',
+    });
     this.monitoredAssets.rive = [...(this.riveController.monitoredSources || [])];
     this.setBucket('rive', 1);
   }
 
   async loadAudio() {
-    const urls = await this.audioEngine.preloadAndDecodeAll((frac) => this.setBucket('audio', frac));
+    const urls = await this.audioEngine.preloadAndDecodeAll(
+      (frac) => this.setBucket('audio', frac),
+      { trackNames: ['nordic-atmosphere', 'mountain-wind'] }
+    );
     this.monitoredAssets.audio = [...urls];
     this.setBucket('audio', 1);
   }
@@ -209,11 +214,11 @@ export class PreloaderManager {
       }
     }, SAFETY_TIMEOUT_MS);
 
+    this.setBucket('models', 1);
     Promise.allSettled([
       this.loadFonts(),
       this.loadRive(),
       this.loadAudio(),
-      this.loadModels(),
     ]).then(() => {
       this.finishLoadingPhase();
     });

@@ -6,7 +6,7 @@
  *   eliminando 100% a watermark inicial "R I V E".
  */
 
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-11';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-12';
 
 const SHOT5_BREATH_PERIOD_SEC = 240 / 60; // LinearAnimation WindAndHeavyBreath: 240 frames @ 60fps
 
@@ -24,6 +24,8 @@ export class RiveController {
     this._pendingResize = new Set();
     this.shot5Entry = null;
     this.shot5BreathCallback = null;
+    this._mountedStages = new WeakSet();
+    this._remainingPromise = null;
   }
 
   setShot5BreathCallback(fn) {
@@ -35,8 +37,10 @@ export class RiveController {
     return this.shot5Entry.animClockSec % SHOT5_BREATH_PERIOD_SEC;
   }
 
-  async init(onProgress = null) {
-    const stages = Array.from(document.querySelectorAll('[data-rive-src]'));
+  async init(onProgress = null, { selector = '#scene-act1 [data-rive-src]' } = {}) {
+    const stages = Array.from(document.querySelectorAll(selector)).filter(
+      (s) => !this._mountedStages.has(s)
+    );
     if (!stages.length) {
       this.isWarmingUp = false;
       onProgress?.(1);
@@ -51,10 +55,34 @@ export class RiveController {
       return;
     }
 
+    this.ensureResizeObserver();
     this.monitoredSources = stages.map((s) => s.dataset.riveSrc).filter(Boolean);
     let loadedCount = 0;
     const total = stages.length;
 
+    await Promise.all(
+      stages.map((stage) =>
+        this.mountStage(stage, RiveLib).then(() => {
+          loadedCount += 1;
+          onProgress?.(Math.min(0.75, (loadedCount / total) * 0.75));
+        })
+      )
+    );
+    await this.warmupAllScenes();
+    onProgress?.(0.92);
+
+    // 2 ciclos extras de requestAnimationFrame pós-warmup garantindo Frame > 0 sem splash watermark
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    );
+
+    this.isWarmingUp = false;
+    this.syncPlaybackStates();
+    onProgress?.(1);
+  }
+
+  ensureResizeObserver() {
+    if (this.resizeObserver) return;
     this.resizeObserver = new ResizeObserver((items) => {
       for (const item of items) {
         const entry = this.entries.find((e) => e.canvas === item.target);
@@ -79,26 +107,59 @@ export class RiveController {
         });
       }
     });
+  }
 
-    await Promise.all(
-      stages.map((stage) =>
-        this.mountStage(stage, RiveLib).then(() => {
-          loadedCount += 1;
-          onProgress?.(Math.min(0.75, (loadedCount / total) * 0.75));
-        })
-      )
+  /**
+   * Fase 2 (background pós-ENTER): monta e pré-rola os demais estágios (Atos II, III e Shot-6)
+   * sequencialmente sem alternar cenas visíveis e sem watermark Rive.
+   */
+  async loadRemainingStages() {
+    if (this._remainingPromise) return this._remainingPromise;
+    const RiveLib = window.rive;
+    if (!RiveLib || !RiveLib.Rive) return;
+
+    const remaining = Array.from(document.querySelectorAll('[data-rive-src]')).filter(
+      (s) => !this._mountedStages.has(s)
     );
-    await this.warmupAllScenes();
-    onProgress?.(0.92);
+    if (!remaining.length) return;
 
-    // 2 ciclos extras de requestAnimationFrame pós-warmup garantindo Frame > 0 sem splash watermark
-    await new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve))
-    );
+    this.ensureResizeObserver();
+    this._remainingPromise = (async () => {
+      const addedEntries = [];
+      for (let i = 0; i < remaining.length; i++) {
+        const stage = remaining[i];
+        const entry = await this.mountStage(stage, RiveLib);
+        if (entry) {
+          addedEntries.push(entry);
+          this.monitoredSources.push(stage.dataset.riveSrc);
+        }
+        await new Promise((r) => requestAnimationFrame(r));
+      }
 
-    this.isWarmingUp = false;
-    this.syncPlaybackStates();
-    onProgress?.(1);
+      if (addedEntries.length) {
+        await new Promise((resolve) => {
+          const start = performance.now();
+          const check = () => {
+            const allDone = addedEntries.every(
+              (e) => !e.loaded || (e.virtualTime >= 3.6 && e.realPlayMs >= 700)
+            );
+            if (allDone || performance.now() - start >= 2400) {
+              resolve();
+              return;
+            }
+            requestAnimationFrame(check);
+          };
+          requestAnimationFrame(check);
+        });
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve))
+        );
+      }
+
+      this.syncPlaybackStates();
+    })();
+
+    return this._remainingPromise;
   }
 
   resolveFit(RiveLib, fitKey) {
@@ -177,10 +238,15 @@ export class RiveController {
   }
 
   mountStage(stage, RiveLib) {
+    if (this._mountedStages.has(stage)) {
+      return Promise.resolve(null);
+    }
+    this._mountedStages.add(stage);
+
     return new Promise((resolve) => {
       const canvas = stage.querySelector('canvas');
       if (!canvas) {
-        resolve();
+        resolve(null);
         return;
       }
 
@@ -282,11 +348,11 @@ export class RiveController {
             }
 
             this.resizeObserver?.observe(canvas);
-            this.waitForWarmup(entry).then(resolve);
+            this.waitForWarmup(entry).then(() => resolve(entry));
           },
           onLoadError: (err) => {
             console.warn(`[RiveController] Falha ao carregar ${src}:`, err);
-            resolve();
+            resolve(null);
           },
         });
 
@@ -296,7 +362,7 @@ export class RiveController {
         this.entries.push(entry);
       } catch (err) {
         console.warn(`[RiveController] Erro ao instanciar ${src}:`, err);
-        resolve();
+        resolve(null);
       }
     });
   }

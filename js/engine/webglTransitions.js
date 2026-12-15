@@ -4,9 +4,7 @@
  * - Ink Bleed 100% Procedural original terminando em preto puro (0,0,0) para emendar fluidamente na Etapa 2.
  */
 
-import createTransition from 'https://esm.sh/gl-transition';
-import transitions from 'https://esm.sh/gl-transitions';
-import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-11';
+import { DEFAULT_ENV, getEffectiveDpr } from '../config/envConfig.js?v=20261213-12';
 
 const INK_VERT = `
 attribute vec2 a_pos;
@@ -158,6 +156,7 @@ export class WebGLTransitions {
     this.cloudDive = null;
     this.flameWipe = null;
     this.heatShrink = null;
+    this._glTransitionsPromise = null;
     this.inkProgram = null;
     this.triBuffer = null;
 
@@ -190,31 +189,37 @@ export class WebGLTransitions {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    const cloudDiveDef = transitions.find((t) => t.name === 'CloudDive');
-    const flameWipeDef = transitions.find((t) => t.name === 'FlameWipe');
-    const heatShrinkDef = transitions.find((t) => t.name === 'HeatShrink');
-
-    if (cloudDiveDef) {
-      this.cloudDive = createTransition(gl, cloudDiveDef, { resizeMode: 'cover' });
-    } else {
-      console.warn('[WebGLTransitions] Shader CloudDive não encontrado em gl-transitions.');
-    }
-
-    if (flameWipeDef) {
-      this.flameWipe = createTransition(gl, flameWipeDef, { resizeMode: 'cover' });
-    } else {
-      console.warn('[WebGLTransitions] Shader FlameWipe não encontrado em gl-transitions.');
-    }
-
-    if (heatShrinkDef) {
-      this.heatShrink = createTransition(gl, heatShrinkDef, { resizeMode: 'cover' });
-    } else {
-      console.warn('[WebGLTransitions] Shader HeatShrink não encontrado em gl-transitions.');
-    }
-
     this.inkProgram = this.compileInkProgram(gl);
     this.fromTex = this.createTextureWrapper(gl);
     this.toTex = this.createTextureWrapper(gl);
+  }
+
+  async loadGlTransitions() {
+    if (this.cloudDive && this.flameWipe && this.heatShrink) return;
+    if (this._glTransitionsPromise) return this._glTransitionsPromise;
+
+    this._glTransitionsPromise = (async () => {
+      try {
+        const [{ default: createTransition }, { default: transitions }] = await Promise.all([
+          import('https://esm.sh/gl-transition'),
+          import('https://esm.sh/gl-transitions'),
+        ]);
+        const gl = this.gl;
+        if (!gl) return;
+
+        const cloudDiveDef = transitions.find((t) => t.name === 'CloudDive');
+        const flameWipeDef = transitions.find((t) => t.name === 'FlameWipe');
+        const heatShrinkDef = transitions.find((t) => t.name === 'HeatShrink');
+
+        if (cloudDiveDef) this.cloudDive = createTransition(gl, cloudDiveDef, { resizeMode: 'cover' });
+        if (flameWipeDef) this.flameWipe = createTransition(gl, flameWipeDef, { resizeMode: 'cover' });
+        if (heatShrinkDef) this.heatShrink = createTransition(gl, heatShrinkDef, { resizeMode: 'cover' });
+      } catch (err) {
+        console.warn('[WebGLTransitions] Falha ao carregar gl-transitions:', err);
+      }
+    })();
+
+    return this._glTransitionsPromise;
   }
 
   compileInkProgram(gl) {
@@ -713,7 +718,11 @@ export class WebGLTransitions {
     if (kind === 'cloudDive') runner = this.cloudDive;
     else if (kind === 'flameWipe') runner = this.flameWipe;
     else if (kind === 'heatShrink') runner = this.heatShrink;
-    if (!gl || !runner) return;
+    if (!gl) return;
+    if (!runner) {
+      this.loadGlTransitions();
+      return;
+    }
 
     this.show();
     this.activeMode = 'gl';

@@ -46,7 +46,7 @@
   </noscript>
 
   <link rel="stylesheet" href="css/reset.css" />
-  <link rel="stylesheet" href="css/cinema.css?v=20261213-11" />
+  <link rel="stylesheet" href="css/cinema.css?v=20261213-12" />
 
   <script type="importmap">
     {
@@ -162,7 +162,7 @@
         <!-- Única dandelion (shot-1.webp) nítida (ZERO blur), fora da tela inicialmente -->
         <div class="shot1-dandelion-wrap" id="shot1-dandelion-wrap">
           <div class="shot1-dandelion" id="shot1-dandelion">
-            <img src="public/images/overlay/shot-1.webp" alt="" width="1024" height="1536" decoding="async" aria-hidden="true" />
+            <img src="public/images/overlay/shot-1.webp" alt="" width="1024" height="1536" loading="lazy" data-deferred-img="1" decoding="async" aria-hidden="true" />
           </div>
         </div>
       </div>
@@ -177,27 +177,28 @@
             width="1672"
             height="941"
             decoding="async"
-            loading="eager"
+            loading="lazy"
+            data-deferred-img="1"
           />
 
           <!-- Micro sementes de dandelion passam apenas atrás do character do Shot-2 -->
           <div class="shot2-seeds-layer" id="shot2-seeds-layer" aria-hidden="true">
             <div class="seed-cluster seed-cluster--1" data-wind-duration="4.6" data-wind-delay="0">
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
             </div>
             <div class="seed-cluster seed-cluster--2" data-wind-duration="5.4" data-wind-delay="-1.8">
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
             </div>
             <div class="seed-cluster seed-cluster--3" data-wind-duration="4.2" data-wind-delay="-3.1">
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
             </div>
             <div class="seed-cluster seed-cluster--4" data-wind-duration="6.1" data-wind-delay="-2.4">
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
-              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+              <span class="seed-sprite"><img src="public/images/overlay/shot-2(2).webp" width="600" height="600" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
             </div>
           </div>
         </div>
@@ -232,7 +233,8 @@
             width="1672"
             height="941"
             decoding="async"
-            loading="eager"
+            loading="lazy"
+            data-deferred-img="1"
           />
         </div>
 
@@ -300,7 +302,8 @@
             width="1672"
             height="941"
             decoding="async"
-            loading="eager"
+            loading="lazy"
+            data-deferred-img="1"
           />
         </div>
         <div class="impact-panel__character-wrap">
@@ -342,7 +345,8 @@
             width="1672"
             height="941"
             decoding="async"
-            loading="eager"
+            loading="lazy"
+            data-deferred-img="1"
           />
         </div>
 
@@ -376,23 +380,23 @@
         <!-- Folhas estáticas varrendo da direita para a esquerda (ativas só após transição) -->
         <div class="act3-leaves" id="act3-leaves" aria-hidden="true">
           <div class="leaf-group leaf-group--cluster3" data-wind-duration="6.8" data-wind-delay="0">
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
           </div>
           <div class="leaf-group leaf-group--pairA" data-wind-duration="8.2" data-wind-delay="-2.2">
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
           </div>
           <div class="leaf-group leaf-group--pairB" data-wind-duration="6.0" data-wind-delay="-4.0">
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
           </div>
           <div class="leaf-group leaf-group--solo1" data-wind-duration="9.0" data-wind-delay="-1.1">
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
           </div>
           <div class="leaf-group leaf-group--solo2" data-wind-duration="5.4" data-wind-delay="-3.2">
-            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" decoding="async" alt="" /></span>
+            <span class="leaf-item"><img src="public/images/overlay/shot-5(3).webp" width="1536" height="1024" loading="lazy" data-deferred-img="1" decoding="async" alt="" /></span>
           </div>
         </div>
       </div>
@@ -405,6 +409,8 @@
           src="public/images/overlay/shot-5(2).webp"
           width="1672"
           height="941"
+          loading="lazy"
+          data-deferred-img="1"
           decoding="async"
           alt=""
           aria-hidden="true"
@@ -1120,6 +1126,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@rive-app/canvas@2.59.0/rive.js" defer></script>
 
   <!-- Aplicação ES Modules -->
-  <script type="module" src="js/main.js?v=20261213-11"></script>
+  <script type="module" src="js/main.js?v=20261213-12"></script>
 </body>
 </html>

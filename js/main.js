@@ -1,16 +1,15 @@
-import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-11';
-import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-11';
-import { PROJECTS } from './config/projects.js?v=20261213-11';
-import { KineticEngine } from './engine/kineticEngine.js?v=20261213-11';
-import { RiveController } from './engine/riveController.js?v=20261213-11';
-import { GroundDust } from './particles/groundDust.js?v=20261213-11';
-import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-11';
-import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-11';
-import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-11';
-import { getAudioEngine } from './engine/audioEngine.js?v=20261213-11';
-import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-11';
-import { Stage2Experience } from './scenes/stage2Experience.js?v=20261213-11';
-import { DrawersController } from './ui/drawers.js?v=20261213-11';
+import { loadEnvConfig, applyEnvToCssVariables } from './config/envConfig.js?v=20261213-12';
+import { resolveSiteConfig } from './config/siteConfig.js?v=20261213-12';
+import { PROJECTS } from './config/projects.js?v=20261213-12';
+import { KineticEngine } from './engine/kineticEngine.js?v=20261213-12';
+import { RiveController } from './engine/riveController.js?v=20261213-12';
+import { GroundDust } from './particles/groundDust.js?v=20261213-12';
+import { WheatRivLayer } from './particles/wheatRivLayer.js?v=20261213-12';
+import { WebGLTransitions } from './engine/webglTransitions.js?v=20261213-12';
+import { ScrollDirector } from './engine/scrollDirector.js?v=20261213-12';
+import { getAudioEngine } from './engine/audioEngine.js?v=20261213-12';
+import { PreloaderManager } from './engine/preloaderManager.js?v=20261213-12';
+import { DrawersController } from './ui/drawers.js?v=20261213-12';
 
 /**
  * Ponto de entrada — carrega .env, injeta variáveis CSS/JS, pré-rola Rive sob a cortina
@@ -48,7 +47,8 @@ async function bootstrap() {
   const webglTransitions = new WebGLTransitions(webglCanvas, env);
   const audioEngine = getAudioEngine(env);
   audioEngine.init();
-  const stage2Experience = new Stage2Experience({ env, audioEngine });
+  let stage2Experience = null;
+  let stage2Promise = null;
   const drawersController = new DrawersController({ audioEngine, siteConfig });
 
   riveController.setShot5BreathCallback?.(() => {
@@ -72,6 +72,28 @@ async function bootstrap() {
     });
   }
 
+  const ensureStage2Loaded = () => {
+    if (stage2Experience) return Promise.resolve(stage2Experience);
+    if (stage2Promise) return stage2Promise;
+    stage2Promise = import('./scenes/stage2Experience.js?v=20261213-12')
+      .then(async ({ Stage2Experience }) => {
+        const inst = new Stage2Experience({ env, audioEngine });
+        await inst.init();
+        stage2Experience = inst;
+        scrollDirector.stage2 = inst;
+        if (window.__CINEMA_DEBUG__) {
+          window.__CINEMA_DEBUG__.stage2Experience = inst;
+        }
+        return inst;
+      })
+      .catch((err) => {
+        console.warn('[Stage2] Falha ao carregar módulo Stage2:', err);
+        stage2Promise = null;
+        return null;
+      });
+    return stage2Promise;
+  };
+
   const scrollDirector = new ScrollDirector({
     env,
     kineticEngine,
@@ -81,7 +103,18 @@ async function bootstrap() {
     webglTransitions,
     audioEngine,
     stage2Experience,
+    ensureStage2: ensureStage2Loaded,
   });
+
+  const startPhase2BackgroundLoad = () => {
+    document.querySelectorAll('img[data-deferred-img="1"]').forEach((img) => {
+      img.setAttribute('loading', 'eager');
+    });
+    riveController.loadRemainingStages?.();
+    audioEngine.preloadRemainingTracks?.();
+    webglTransitions.loadGlTransitions?.();
+    ensureStage2Loaded();
+  };
 
   const preloaderManager = new PreloaderManager({
     riveController,
@@ -89,11 +122,11 @@ async function bootstrap() {
     onLoadSettled: () => {
       webglTransitions.invalidateCache();
       scrollDirector.updateShot3Layout();
-      stage2Experience.init();
     },
     onEnterComplete: () => {
       scrollDirector.setPreloading(false);
       webglTransitions.invalidateCache();
+      startPhase2BackgroundLoad();
     },
   });
 
@@ -108,6 +141,7 @@ async function bootstrap() {
     scrollDirector,
     audioEngine,
     preloaderManager,
+    ensureStage2Loaded,
     stage2Experience,
     drawersController,
   };
@@ -233,13 +267,15 @@ async function bootstrap() {
     lastTime = now;
 
     const timeScale = kineticEngine.tick(dt);
-    riveController.tick(dt, timeScale);
+    if (!preloaderManager.loadSettled || !scrollDirector.isPreloading) {
+      riveController.tick(dt, timeScale);
+    }
     if (!scrollDirector.isPreloading) {
       groundDust?.tick(dt, timeScale);
       scrollDirector.tick(dt, timeScale);
       audioEngine.tick(dt);
       scrollDirector.updateMouseParallax(kineticEngine.mouseX, kineticEngine.mouseY);
-      stage2Experience.tick(dt, kineticEngine.mouseX, kineticEngine.mouseY);
+      stage2Experience?.tick(dt, kineticEngine.mouseX, kineticEngine.mouseY);
     }
 
     if (webglTransitions.isTransitionActive()) {
@@ -263,7 +299,7 @@ async function bootstrap() {
   window.addEventListener('beforeunload', () => {
     drawersController.dispose();
     audioEngine.dispose();
-    stage2Experience.dispose();
+    stage2Experience?.dispose();
     riveController.destroy();
   });
 }

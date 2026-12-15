@@ -9,7 +9,7 @@
  * - Submersão progressiva no Ink VFX (20000 -> 160 Hz, gain 1.0 -> 0.06) e retorno na Etapa 2
  */
 
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-11';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-12';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const clamp01 = (value) => clamp(value, 0, 1);
@@ -386,11 +386,15 @@ export class AudioEngine {
    * @param {(progress: number) => void} [onProgress]
    * @returns {Promise<string[]>}
    */
-  async preloadAndDecodeAll(onProgress = null) {
+  async preloadAndDecodeAll(onProgress = null, { trackNames = null } = {}) {
     if (this.disposed) return [];
     this.init();
 
-    const entries = Array.from(this.tracks.values());
+    const allEntries = Array.from(this.tracks.values());
+    const entries =
+      Array.isArray(trackNames) && trackNames.length
+        ? allEntries.filter((t) => trackNames.includes(t.name))
+        : allEntries;
     const total = entries.length || 1;
     let done = 0;
     let cursor = 0;
@@ -409,6 +413,28 @@ export class AudioEngine {
     await Promise.all(Array.from({ length: poolSize }, () => worker()));
 
     return entries.map((t) => `${this.basePath}/${t.name}.mp3`);
+  }
+
+  /**
+   * Fase 2 (background pós-ENTER): baixa e decodifica as demais faixas sem bloquear FCP/LCP.
+   */
+  async preloadRemainingTracks() {
+    if (this.disposed) return;
+    const pending = Array.from(this.tracks.values()).filter(
+      (t) => !t.rawBuffer && !t.buffer
+    );
+    if (!pending.length) return;
+
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pending.length && !this.disposed) {
+        const track = pending[cursor++];
+        await this.fetchAndMaybeDecodeTrack(track);
+        await this.decodeTrackIfReady(track);
+      }
+    };
+    const poolSize = Math.min(2, pending.length);
+    await Promise.all(Array.from({ length: poolSize }, () => worker()));
   }
 
   /**

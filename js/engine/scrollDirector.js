@@ -1,4 +1,4 @@
-import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-11';
+import { DEFAULT_ENV } from '../config/envConfig.js?v=20261213-12';
 
 export const SHOT6_DIALOGUE_TIMINGS = Object.freeze({
   delaySec: 1.0,
@@ -51,6 +51,7 @@ export class ScrollDirector {
     webglTransitions,
     audioEngine,
     stage2Experience,
+    ensureStage2,
   }) {
     this.env = env;
     this.kinetic = kineticEngine;
@@ -60,6 +61,7 @@ export class ScrollDirector {
     this.webgl = webglTransitions;
     this.audio = audioEngine || null;
     this.stage2 = stage2Experience || null;
+    this.ensureStage2 = ensureStage2 || null;
 
     this.scenes = {
       act1: document.getElementById('scene-act1'),
@@ -534,33 +536,33 @@ export class ScrollDirector {
   /**
    * Escape Hatch do Prólogo -> Etapa 2 Frame 1 sem quebrar ScrollTrigger nem áudio.
    */
-  skipPrologueToStage2() {
+  async skipPrologueToStage2() {
+    await this.ensureStage2?.();
     const S = this.segments;
     const targetP = S.portfolio.start + S.portfolio.len * 0.06;
     const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const targetY = Math.ceil(maxY * clamp01(targetP));
-
-    this.gates.shot2Released = true;
-    this.gates.shot3Released = true;
-    this.gates.shot5Released = true;
-    this.transitionLatch = {
-      minP: S.portfolio.start,
-      untilMs: performance.now() + 700,
-      region: 'stage2',
-    };
 
     this.audio?.transitionToStage2?.();
     const veil = this.els.skipVeil;
     const { gsap } = window;
 
     const performJump = () => {
+      this.gates.shot2Released = true;
+      this.gates.shot3Released = true;
+      this.gates.shot5Released = true;
+      this.transitionLatch = {
+        minP: S.portfolio.start,
+        untilMs: performance.now() + 900,
+        region: 'stage2',
+      };
       this.resetShot6Dialogue();
       this.webgl?.hide();
       this.setEmberPlaying(false);
       this.setWheatActive(false);
-      window.scrollTo({ top: targetY, behavior: 'auto' });
       this.prevRawProgress = targetP;
       this.rawProgress = targetP;
+      window.scrollTo({ top: targetY, behavior: 'instant' });
       this.applyProgress(targetP);
       if (window.ScrollTrigger) {
         window.ScrollTrigger.update();
@@ -1143,6 +1145,9 @@ export class ScrollDirector {
 
       this.applyAct4State(1);
       const tInk = (p - S.ink.start) / S.ink.len;
+      if (tInk >= 0.35) {
+        this.ensureStage2?.();
+      }
       this.applyPortfolioState(0, tInk >= 0.90);
       this.webgl.renderInkBleed(this.scenes.act4, tInk);
       this.audio?.updateTimelineState({ region: 'ink', inkProgress: tInk });
@@ -1151,6 +1156,9 @@ export class ScrollDirector {
       this.lastRegion = 'stage2';
       this.webgl.hide();
       this.setEmberPlaying(false);
+      if (!this.stage2) {
+        this.ensureStage2?.();
+      }
 
       const pPort = clamp01((p - S.portfolio.start) / S.portfolio.len);
       // Pausa todas as instâncias Rive quando a Etapa 2 está em tela para zero consumo de CPU
